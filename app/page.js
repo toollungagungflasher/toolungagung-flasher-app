@@ -284,8 +284,8 @@ export default function HomePage() {
       `Jika setuju dilanjutkan, pengerjaan bisa langsung kami proses dengan DP minimal ${dpMinimalFmt} (sisa pelunasan saat HP diambil). Pembayaran DP bisa melalui:`,
       `🏦 BRI: ${briText} a.n. ${anText}`,
       `🔲 QRIS: (bisa scan gambar QRIS terlampir)`,
-      `_(Catatan: Apabila saat ini belum memungkinkan transfer DP dan ingin pelunasan langsung di toko saat pengambilan unit, silakan kabari saja ya Kak, tetap bisa kami bantu proses 😊).`,
-      `Ditunggu konfirmasinya agar langsung dikerjakan teknisi kami. Terima kasih!_ 🙏`,
+      `_(Catatan: Apabila saat ini belum memungkinkan transfer DP dan ingin pelunasan langsung di toko saat pengambilan unit, silakan kabari saja ya Kak, tetap bisa kami bantu proses 😊)._`,
+      `Ditunggu konfirmasinya agar langsung dikerjakan teknisi kami. Terima kasih! 🙏`,
     ].join('\n');
 
     window.open(`https://wa.me/${nomor}?text=${encodeURIComponent(pesan)}`, '_blank');
