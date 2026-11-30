@@ -271,38 +271,30 @@ export default function HomePage() {
     const briText = rekBriWa.trim() || '[Nomor Rekening BRI]';
     const anText = namaPenerimaWa.trim() || '[Nama Pemilik]';
 
-    const emSalam = String.fromCodePoint(128591, 128522);
-    const emClip = String.fromCodePoint(128203);
-    const emMoney = String.fromCodePoint(128176);
-    const emSpark = String.fromCodePoint(10024);
-    const emCard = String.fromCodePoint(128179);
-    const emSmile = String.fromCodePoint(128522);
-    const emPray = String.fromCodePoint(128591);
-
     const pesan = [
-      `Halo Kak *${waModalItem.nama_pelanggan || 'Kakak'}*! ${emSalam}`,
+      `Halo Kak *${waModalItem.nama_pelanggan || 'Kakak'}*! 🙏😊`,
       ``,
       `Tim teknisi *TOOLUNGAGUNG FLASHER* telah selesai melakukan pengecekan pada unit *${waModalItem.tipe_hp || 'HP Kakak'}*. Berikut hasil diagnosanya:`,
       ``,
-      `${emClip} *Hasil Pengecekan*`,
+      `📋 *Hasil Pengecekan*`,
       `- Kendala: *${waModalItem.keluhan || '-'}*`,
       `- Tindakan: *${tindakanWa.trim() || '-'}*`,
       `- Estimasi Selesai: *${estimasiWa.trim() || '-'}*`,
       ``,
-      `${emMoney} *Rincian Biaya*`,
+      `💰 *Rincian Biaya*`,
       `- Biaya Normal: ~${biayaNormalFmt}~`,
-      `- Khusus VIP Member (Diskon 10%): *${hargaVipFmt}* ${emSpark}`,
+      `- Khusus VIP Member (Diskon 10%): *${hargaVipFmt}* ✨`,
       `- Garansi: *30 Hari* (Garansi Servis 1 Bulan Penuh)`,
       ``,
-      `${emCard} *Konfirmasi & Pembayaran DP*`,
+      `💳 *Konfirmasi & Pembayaran DP*`,
       `Jika pengerjaan disetujui, unit dapat langsung diproses dengan DP minimal *${dpMinimalFmt}* (sisa pelunasan saat unit diambil):`,
       `- *BRI:* ${briText} a.n. ${anText}`,
       `- *DANA:* 0815-5370-4576 a.n. ${anText}`,
       `- *QRIS:* Silakan scan gambar QRIS terlampir`,
       ``,
-      `_Catatan: Jika saat ini belum memungkinkan transfer DP dan ingin pelunasan langsung di toko saat pengambilan unit, silakan kabari saja ya Kak - tetap bisa kami bantu proses ${emSmile}_`,
+      `_Catatan: Jika saat ini belum memungkinkan transfer DP dan ingin pelunasan langsung di toko saat pengambilan unit, silakan kabari saja ya Kak - tetap bisa kami bantu proses 😊_`,
       ``,
-      `Mohon konfirmasinya agar unit segera kami kerjakan. Terima kasih atas kepercayaannya! ${emPray}`,
+      `Mohon konfirmasinya agar unit segera kami kerjakan. Terima kasih atas kepercayaannya! 🙏`,
     ].join('\n');
 
     window.open(`https://wa.me/${nomor}?text=${encodeURIComponent(pesan)}`, '_blank');
