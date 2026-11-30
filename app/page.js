@@ -272,7 +272,6 @@ export default function HomePage() {
     const anText = namaPenerimaWa.trim() || '[Nama Pemilik]';
 
     const pesan = [
-      const pesan = [
       `Halo Kak *${waModalItem.nama_pelanggan || 'Kakak'}*! \u{1F64F}\u{1F60A}`,
       ``,
       `Tim teknisi *TOOLUNGAGUNG FLASHER* telah selesai melakukan pengecekan pada unit *${waModalItem.tipe_hp || 'HP Kakak'}*. Berikut hasil diagnosanya:`,
