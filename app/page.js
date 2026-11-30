@@ -272,29 +272,29 @@ export default function HomePage() {
     const anText = namaPenerimaWa.trim() || '[Nama Pemilik]';
 
     const pesan = [
-      `Halo Kak *${waModalItem.nama_pelanggan || 'Kakak'}*! 🙏😊`,
+      `Halo Kak *${waModalItem.nama_pelanggan || 'Kakak'}*!`,
       ``,
       `Tim teknisi *TOOLUNGAGUNG FLASHER* telah selesai melakukan pengecekan pada unit *${waModalItem.tipe_hp || 'HP Kakak'}*. Berikut hasil diagnosanya:`,
       ``,
-      `📋 *Hasil Pengecekan*`,
+      `*HASIL PENGECEKAN*`,
       `- Kendala: *${waModalItem.keluhan || '-'}*`,
       `- Tindakan: *${tindakanWa.trim() || '-'}*`,
       `- Estimasi Selesai: *${estimasiWa.trim() || '-'}*`,
       ``,
-      `💰 *Rincian Biaya*`,
+      `*RINCIAN BIAYA*`,
       `- Biaya Normal: ~${biayaNormalFmt}~`,
-      `- Khusus VIP Member (Diskon 10%): *${hargaVipFmt}* ✨`,
+      `- Khusus VIP Member (Diskon 10%): *${hargaVipFmt}*`,
       `- Garansi: *30 Hari* (Garansi Servis 1 Bulan Penuh)`,
       ``,
-      `💳 *Konfirmasi & Pembayaran DP*`,
+      `*KONFIRMASI & PEMBAYARAN DP*`,
       `Jika pengerjaan disetujui, unit dapat langsung diproses dengan DP minimal *${dpMinimalFmt}* (sisa pelunasan saat unit diambil):`,
       `- *BRI:* ${briText} a.n. ${anText}`,
       `- *DANA:* 0815-5370-4576 a.n. ${anText}`,
       `- *QRIS:* Silakan scan gambar QRIS terlampir`,
       ``,
-      `_Catatan: Jika saat ini belum memungkinkan transfer DP dan ingin pelunasan langsung di toko saat pengambilan unit, silakan kabari saja ya Kak - tetap bisa kami bantu proses 😊_`,
+      `_Catatan: Jika saat ini belum memungkinkan transfer DP dan ingin pelunasan langsung di toko saat pengambilan unit, silakan kabari saja ya Kak - tetap bisa kami bantu proses._`,
       ``,
-      `Mohon konfirmasinya agar unit segera kami kerjakan. Terima kasih atas kepercayaannya! 🙏`,
+      `Mohon konfirmasinya agar unit segera kami kerjakan. Terima kasih atas kepercayaannya!`,
     ].join('\n');
 
     window.open(`https://wa.me/${nomor}?text=${encodeURIComponent(pesan)}`, '_blank');
