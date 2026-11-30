@@ -240,7 +240,7 @@ export default function HomePage() {
 
     setWaModalItem(item);
     setTindakanWa('');
-    setEstimasiWa('Hari ini pukul 18.00 / ± 2 jam setelah konfirmasi');
+    setEstimasiWa('');
     setBiayaNormalWa(String(biayaAwal));
     setHargaVipWa(String(Math.round(biayaAwal * 0.9)));
     setDpMinimalWa(String(Math.round(biayaAwal * 0.3)));
@@ -283,7 +283,6 @@ export default function HomePage() {
       `• Garansi: Garansi Servis 1 Bulan Penuh (30 Hari)`,
       `Jika setuju dilanjutkan, pengerjaan bisa langsung kami proses dengan DP minimal ${dpMinimalFmt} (sisa pelunasan saat HP diambil). Pembayaran DP bisa melalui:`,
       `🏦 BRI: ${briText} a.n. ${anText}`,
-      `📱 DANA: 0815-5370-4576 a.n. ${anText}`,
       `🔲 QRIS: (bisa scan gambar QRIS terlampir)`,
       `_(Catatan: Apabila saat ini belum memungkinkan transfer DP dan ingin pelunasan langsung di toko saat pengambilan unit, silakan kabari saja ya Kak, tetap bisa kami bantu proses 😊).`,
       `Ditunggu konfirmasinya agar langsung dikerjakan teknisi kami. Terima kasih!_ 🙏`,
