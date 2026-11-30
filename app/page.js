@@ -10,6 +10,17 @@ const formatRupiah = (angka) =>
     maximumFractionDigits: 0,
   }).format(Number(angka || 0));
 
+const formatTanggal = (isoString) => {
+  if (!isoString) return new Date().toLocaleString('id-ID');
+  return new Date(isoString).toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
 const formatWA = (no) => {
   let bersih = String(no || '').replace(/[^0-9]/g, '');
   if (bersih.startsWith('0')) bersih = '62' + bersih.slice(1);
@@ -28,6 +39,7 @@ export default function HomePage() {
 
   const [menuAktif, setMenuAktif] = useState('servis');
   const [pesanSukses, setPesanSukses] = useState('');
+  const [notaDipilih, setNotaDipilih] = useState(null);
 
   const [daftarServis, setDaftarServis] = useState([]);
   const [daftarMember, setDaftarMember] = useState([]);
@@ -192,7 +204,8 @@ export default function HomePage() {
       setKeluhan('');
       setBiayaServis('');
       await muatSemuaData();
-      tampilkanNotif(`Servis ${notaOtomatis} berhasil disimpan!`);
+      setNotaDipilih(servisBaru);
+      tampilkanNotif(`Servis ${notaOtomatis} berhasil disimpan! Pratinjau nota siap.`);
     }
     setSubmitting(false);
   };
@@ -200,6 +213,9 @@ export default function HomePage() {
   const handleUbahStatusServis = async (item, statusBaru) => {
     await supabase.from('servis').update({ status: statusBaru }).eq('id', item.id);
     await muatSemuaData();
+    if (notaDipilih?.id === item.id) {
+      setNotaDipilih({ ...item, status: statusBaru });
+    }
     tampilkanNotif(`Status nota ${item.no_nota} diubah menjadi "${statusBaru}".`);
   };
 
@@ -216,6 +232,10 @@ export default function HomePage() {
       `Terima kasih telah mempercayakan perbaikan HP Anda di TOOLUNGAGUNG FLASHER.`;
 
     window.open(`https://wa.me/${nomor}?text=${encodeURIComponent(pesan)}`, '_blank');
+  };
+
+  const handleCetakNota = () => {
+    window.print();
   };
 
   const handleTambahMember = async (e) => {
@@ -354,7 +374,7 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="bg-slate-900 text-white px-4 py-3.5 shadow">
+      <header className="bg-slate-900 text-white px-4 py-3.5 shadow no-print">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -385,7 +405,7 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="max-w-6xl w-full mx-auto p-4 space-y-5 flex-1">
+      <main className="max-w-6xl w-full mx-auto p-4 space-y-5 flex-1 no-print">
         {pesanSukses && (
           <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-sm font-medium">
             {pesanSukses}
@@ -616,13 +636,22 @@ export default function HomePage() {
                         </select>
                       </td>
                       <td className="py-3">
-                        <button
-                          type="button"
-                          onClick={() => kirimKonfirmasiWA(item)}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg"
-                        >
-                          Kirim WA
-                        </button>
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setNotaDipilih(item)}
+                            className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
+                          >
+                            Nota
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => kirimKonfirmasiWA(item)}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
+                          >
+                            WA
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -879,6 +908,91 @@ export default function HomePage() {
           </div>
         )}
       </main>
+
+      {/* MODAL PRATINJAU & CETAK STRUK NOTA SERVIS */}
+      {notaDipilih && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
+            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between no-print">
+              <span className="text-sm font-bold">Pratinjau Struk Nota Servis</span>
+              <button
+                type="button"
+                onClick={() => setNotaDipilih(null)}
+                className="text-xs bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded-md"
+              >
+                Tutup
+              </button>
+            </div>
+
+            <div id="area-cetak-nota" className="p-6 text-slate-900 font-mono text-xs space-y-3">
+              <div className="text-center border-b border-dashed border-slate-400 pb-3">
+                <p className="text-base font-extrabold tracking-wide">TOOLUNGAGUNG FLASHER</p>
+                <p className="text-[11px] text-slate-600">
+                  Spesialis Service HP, Flashing & Aksesoris
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Tanggal: {formatTanggal(notaDipilih.created_at)}
+                </p>
+              </div>
+
+              <div className="space-y-1.5 border-b border-dashed border-slate-400 pb-3">
+                <div className="flex justify-between">
+                  <span className="text-slate-600">No. Nota</span>
+                  <span className="font-bold">{notaDipilih.no_nota}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Pelanggan</span>
+                  <span className="font-bold">{notaDipilih.nama_pelanggan}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">No. WA</span>
+                  <span>{notaDipilih.no_wa}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Tipe HP</span>
+                  <span className="font-bold">{notaDipilih.tipe_hp}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Status</span>
+                  <span className="font-bold">{notaDipilih.status}</span>
+                </div>
+              </div>
+
+              <div className="border-b border-dashed border-slate-400 pb-3 space-y-1">
+                <p className="text-slate-600">Keluhan / Kerusakan:</p>
+                <p className="font-semibold">{notaDipilih.keluhan}</p>
+              </div>
+
+              <div className="flex justify-between items-center text-sm font-extrabold pt-1">
+                <span>ESTIMASI BIAYA</span>
+                <span>{formatRupiah(notaDipilih.biaya)}</span>
+              </div>
+
+              <div className="text-center text-[11px] text-slate-600 pt-2 border-t border-dashed border-slate-400 space-y-1">
+                <p>Simpan nota ini sebagai bukti pengambilan unit.</p>
+                <p>Terima kasih atas kepercayaan Anda.</p>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap gap-2 justify-end no-print">
+              <button
+                type="button"
+                onClick={() => kirimKonfirmasiWA(notaDipilih)}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg"
+              >
+                Kirim ke WA
+              </button>
+              <button
+                type="button"
+                onClick={handleCetakNota}
+                className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-lg"
+              >
+                Cetak Nota
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
