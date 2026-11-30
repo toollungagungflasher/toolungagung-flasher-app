@@ -41,6 +41,18 @@ export default function HomePage() {
   const [pesanSukses, setPesanSukses] = useState('');
   const [notaDipilih, setNotaDipilih] = useState(null);
 
+  // State Modal Konfirmasi Diagnosa WA
+  const [waModalItem, setWaModalItem] = useState(null);
+  const [tindakanWa, setTindakanWa] = useState('');
+  const [estimasiWa, setEstimasiWa] = useState(
+    'Hari ini pukul 18.00 / ± 2 jam setelah konfirmasi'
+  );
+  const [biayaNormalWa, setBiayaNormalWa] = useState('');
+  const [hargaVipWa, setHargaVipWa] = useState('');
+  const [dpMinimalWa, setDpMinimalWa] = useState('');
+  const [rekBriWa, setRekBriWa] = useState('');
+  const [namaPenerimaWa, setNamaPenerimaWa] = useState('');
+
   const [daftarServis, setDaftarServis] = useState([]);
   const [daftarMember, setDaftarMember] = useState([]);
   const [daftarKeuangan, setDaftarKeuangan] = useState([]);
@@ -219,19 +231,66 @@ export default function HomePage() {
     tampilkanNotif(`Status nota ${item.no_nota} diubah menjadi "${statusBaru}".`);
   };
 
-  const kirimKonfirmasiWA = (item) => {
-    const nomor = formatWA(item.no_wa);
-    const pesan =
-      `Halo Kak *${item.nama_pelanggan}*,\n` +
-      `Informasi dari *TOOLUNGAGUNG FLASHER*:\n` +
-      `- No. Nota: *${item.no_nota}*\n` +
-      `- Unit HP: *${item.tipe_hp}*\n` +
-      `- Keluhan: ${item.keluhan}\n` +
-      `- Status Saat Ini: *${item.status}*\n` +
-      `- Estimasi Biaya: *${formatRupiah(item.biaya)}*\n\n` +
-      `Terima kasih telah mempercayakan perbaikan HP Anda di TOOLUNGAGUNG FLASHER.`;
+  const bukaModalKonfirmasiWA = (item) => {
+    const biayaAwal = Number(item.biaya || 0);
+    const rekTersimpan =
+      typeof window !== 'undefined' ? localStorage.getItem('tfl_rek_bri') || '' : '';
+    const namaTersimpan =
+      typeof window !== 'undefined' ? localStorage.getItem('tfl_nama_penerima') || '' : '';
+
+    setWaModalItem(item);
+    setTindakanWa('');
+    setEstimasiWa('Hari ini pukul 18.00 / ± 2 jam setelah konfirmasi');
+    setBiayaNormalWa(String(biayaAwal));
+    setHargaVipWa(String(Math.round(biayaAwal * 0.9)));
+    setDpMinimalWa(String(Math.round(biayaAwal * 0.3)));
+    setRekBriWa(rekTersimpan);
+    setNamaPenerimaWa(namaTersimpan);
+  };
+
+  const handleBiayaNormalBerubah = (nilai) => {
+    setBiayaNormalWa(nilai);
+    const angka = Number(nilai || 0);
+    setHargaVipWa(String(Math.round(angka * 0.9)));
+    setDpMinimalWa(String(Math.round(angka * 0.3)));
+  };
+
+  const prosesKirimWA = (e) => {
+    e.preventDefault();
+    if (!waModalItem) return;
+
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('tfl_rek_bri', rekBriWa.trim());
+      localStorage.setItem('tfl_nama_penerima', namaPenerimaWa.trim());
+    }
+
+    const nomor = formatWA(waModalItem.no_wa);
+    const biayaNormalFmt = formatRupiah(biayaNormalWa);
+    const hargaVipFmt = formatRupiah(hargaVipWa);
+    const dpMinimalFmt = formatRupiah(dpMinimalWa);
+    const briText = rekBriWa.trim() || '[Nomor Rekening BRI]';
+    const anText = namaPenerimaWa.trim() || '[Nama Pemilik]';
+
+    const pesan = [
+      `Halo Kak ${waModalItem.nama_pelanggan || '[Nama Pelanggan]'}! 👋`,
+      `Tim teknisi TOOLUNGAGUNG FLASHER sudah selesai melakukan pengecekan pada unit ${waModalItem.tipe_hp || '[Merk/Tipe HP]'} Kakak. Berikut hasil diagnosanya:`,
+      `🔍 Kendala Ditemukan: ${waModalItem.keluhan || '[Sebutkan kerusakan, misal: IC Charger rusak / LCD bermasalah]'}`,
+      `🛠️ Tindakan Pengerjaan: ${tindakanWa.trim() || '[Sebutkan tindakan, misal: Penggantian IC / Ganti LCD]'}`,
+      `⏱️ Estimasi Selesai: ${estimasiWa.trim() || '[Misal: Hari ini pukul 18.00 / ± 2 jam setelah konfirmasi]'}`,
+      `💰 Rincian Biaya:`,
+      `• Biaya Normal: ~${biayaNormalFmt}~`,
+      `• Harga Khusus VIP Member (Diskon 10% Semua Jasa & Sparepart): ${hargaVipFmt} ✨`,
+      `• Garansi: Garansi Servis 1 Bulan Penuh (30 Hari)`,
+      `Jika setuju dilanjutkan, pengerjaan bisa langsung kami proses dengan DP minimal ${dpMinimalFmt} (sisa pelunasan saat HP diambil). Pembayaran DP bisa melalui:`,
+      `🏦 BRI: ${briText} a.n. ${anText}`,
+      `📱 DANA: 0815-5370-4576 a.n. ${anText}`,
+      `🔲 QRIS: (bisa scan gambar QRIS terlampir)`,
+      `(Catatan: Apabila saat ini belum memungkinkan transfer DP dan ingin pelunasan langsung di toko saat pengambilan unit, silakan kabari saja ya Kak, tetap bisa kami bantu proses 😊).`,
+      `Ditunggu konfirmasinya agar langsung dikerjakan teknisi kami. Terima kasih! 🙏`,
+    ].join('\n');
 
     window.open(`https://wa.me/${nomor}?text=${encodeURIComponent(pesan)}`, '_blank');
+    setWaModalItem(null);
   };
 
   const handleCetakNota = () => {
@@ -646,7 +705,7 @@ export default function HomePage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => kirimKonfirmasiWA(item)}
+                            onClick={() => bukaModalKonfirmasiWA(item)}
                             className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
                           >
                             WA
@@ -909,6 +968,159 @@ export default function HomePage() {
         )}
       </main>
 
+      {/* MODAL FORM KONFIRMASI DIAGNOSA WA */}
+      {waModalItem && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <form
+            onSubmit={prosesKirimWA}
+            className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+          >
+            <div className="px-5 py-3.5 bg-emerald-700 text-white flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold">
+                  Konfirmasi Diagnosa WA — Nota {waModalItem.no_nota}
+                </h3>
+                <p className="text-xs text-emerald-100">
+                  {waModalItem.nama_pelanggan} • {waModalItem.tipe_hp}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWaModalItem(null)}
+                className="text-xs bg-emerald-900/60 hover:bg-emerald-900 px-2.5 py-1 rounded-md"
+              >
+                Tutup
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3 overflow-y-auto text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Kendala Ditemukan (dari data servis)
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  value={waModalItem.keluhan || ''}
+                  className="w-full border border-slate-200 bg-slate-50 rounded-lg px-3 py-2 text-sm text-slate-700"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Tindakan Pengerjaan
+                </label>
+                <input
+                  type="text"
+                  value={tindakanWa}
+                  onChange={(e) => setTindakanWa(e.target.value)}
+                  placeholder="Misal: Penggantian IC / Ganti LCD"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Estimasi Selesai
+                </label>
+                <input
+                  type="text"
+                  value={estimasiWa}
+                  onChange={(e) => setEstimasiWa(e.target.value)}
+                  placeholder="Misal: Hari ini pukul 18.00 / ± 2 jam setelah konfirmasi"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Biaya Normal (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={biayaNormalWa}
+                    onChange={(e) => handleBiayaNormalBerubah(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Harga VIP (-10%)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={hargaVipWa}
+                    onChange={(e) => setHargaVipWa(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    DP Minimal (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={dpMinimalWa}
+                    onChange={(e) => setDpMinimalWa(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-100">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    No. Rekening BRI
+                  </label>
+                  <input
+                    type="text"
+                    value={rekBriWa}
+                    onChange={(e) => setRekBriWa(e.target.value)}
+                    placeholder="Contoh: 1234-01-000123-50-1"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Nama Pemilik Rekening / DANA
+                  </label>
+                  <input
+                    type="text"
+                    value={namaPenerimaWa}
+                    onChange={(e) => setNamaPenerimaWa(e.target.value)}
+                    placeholder="Nama a.n. penerima"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setWaModalItem(null)}
+                className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-300 text-slate-700"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                Buka & Kirim WhatsApp
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* MODAL PRATINJAU & CETAK STRUK NOTA SERVIS */}
       {notaDipilih && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
@@ -977,7 +1189,7 @@ export default function HomePage() {
             <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap gap-2 justify-end no-print">
               <button
                 type="button"
-                onClick={() => kirimKonfirmasiWA(notaDipilih)}
+                onClick={() => bukaModalKonfirmasiWA(notaDipilih)}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg"
               >
                 Kirim ke WA
