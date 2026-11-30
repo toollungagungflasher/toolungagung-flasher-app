@@ -279,14 +279,14 @@ export default function HomePage() {
       `⏱️ Estimasi Selesai: ${estimasiWa.trim() || '[Misal: Hari ini pukul 18.00 / ± 2 jam setelah konfirmasi]'}`,
       `💰 Rincian Biaya:`,
       `• Biaya Normal: ~${biayaNormalFmt}~`,
-      `• Harga Khusus VIP Member (Diskon 10% Semua Jasa & Sparepart): ${hargaVipFmt} ✨`,
+      `• Harga Khusus VIP Member (Diskon 10% Semua Jasa & Sparepart): *${hargaVipFmt}* ✨`,
       `• Garansi: Garansi Servis 1 Bulan Penuh (30 Hari)`,
       `Jika setuju dilanjutkan, pengerjaan bisa langsung kami proses dengan DP minimal ${dpMinimalFmt} (sisa pelunasan saat HP diambil). Pembayaran DP bisa melalui:`,
       `🏦 BRI: ${briText} a.n. ${anText}`,
       `📱 DANA: 0815-5370-4576 a.n. ${anText}`,
       `🔲 QRIS: (bisa scan gambar QRIS terlampir)`,
-      `(Catatan: Apabila saat ini belum memungkinkan transfer DP dan ingin pelunasan langsung di toko saat pengambilan unit, silakan kabari saja ya Kak, tetap bisa kami bantu proses 😊).`,
-      `Ditunggu konfirmasinya agar langsung dikerjakan teknisi kami. Terima kasih! 🙏`,
+      `_(Catatan: Apabila saat ini belum memungkinkan transfer DP dan ingin pelunasan langsung di toko saat pengambilan unit, silakan kabari saja ya Kak, tetap bisa kami bantu proses 😊).`,
+      `Ditunggu konfirmasinya agar langsung dikerjakan teknisi kami. Terima kasih!_ 🙏`,
     ].join('\n');
 
     window.open(`https://wa.me/${nomor}?text=${encodeURIComponent(pesan)}`, '_blank');
