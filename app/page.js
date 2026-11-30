@@ -175,7 +175,7 @@ export default function HomePage() {
           member_id: memberTerpilih || null,
           tipe_hp: tipeHp.trim(),
           keluhan: keluhan.trim(),
-          status: 'Proses',
+          status: 'Konfirmasi',
           biaya: nominal,
         },
       ])
@@ -240,7 +240,7 @@ export default function HomePage() {
 
     setWaModalItem(item);
     setTindakanWa('');
-    setEstimasiWa('');
+    setEstimasiWa('Hari ini pukul 18.00 / ± 2 jam setelah konfirmasi');
     setBiayaNormalWa(String(biayaAwal));
     setHargaVipWa(String(Math.round(biayaAwal * 0.9)));
     setDpMinimalWa(String(Math.round(biayaAwal * 0.3)));
@@ -279,12 +279,13 @@ export default function HomePage() {
       `⏱️ Estimasi Selesai: ${estimasiWa.trim() || '[Misal: Hari ini pukul 18.00 / ± 2 jam setelah konfirmasi]'}`,
       `💰 Rincian Biaya:`,
       `• Biaya Normal: ~${biayaNormalFmt}~`,
-      `• Harga Khusus VIP Member (Diskon 10% Semua Jasa & Sparepart): *${hargaVipFmt}* ✨`,
+      `• Harga Khusus VIP Member (Diskon 10% Semua Jasa & Sparepart): ${hargaVipFmt} ✨`,
       `• Garansi: Garansi Servis 1 Bulan Penuh (30 Hari)`,
       `Jika setuju dilanjutkan, pengerjaan bisa langsung kami proses dengan DP minimal ${dpMinimalFmt} (sisa pelunasan saat HP diambil). Pembayaran DP bisa melalui:`,
       `🏦 BRI: ${briText} a.n. ${anText}`,
+      `📱 DANA: 0815-5370-4576 a.n. ${anText}`,
       `🔲 QRIS: (bisa scan gambar QRIS terlampir)`,
-      `_(Catatan: Apabila saat ini belum memungkinkan transfer DP dan ingin pelunasan langsung di toko saat pengambilan unit, silakan kabari saja ya Kak, tetap bisa kami bantu proses 😊)._`,
+      `(Catatan: Apabila saat ini belum memungkinkan transfer DP dan ingin pelunasan langsung di toko saat pengambilan unit, silakan kabari saja ya Kak, tetap bisa kami bantu proses 😊).`,
       `Ditunggu konfirmasinya agar langsung dikerjakan teknisi kami. Terima kasih! 🙏`,
     ].join('\n');
 
@@ -428,7 +429,9 @@ export default function HomePage() {
     .filter((k) => k.jenis === 'Pengeluaran')
     .reduce((acc, k) => acc + Number(k.nominal || 0), 0);
   const saldoBersih = totalPemasukan - totalPengeluaran;
-  const servisAktif = daftarServis.filter((s) => s.status === 'Proses').length;
+  const servisMenungguKonfirmasi = daftarServis.filter(
+    (s) => s.status === 'Konfirmasi' || s.status === 'Proses'
+  ).length;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -473,8 +476,10 @@ export default function HomePage() {
         {/* Ringkasan Angka */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <p className="text-xs text-slate-500 font-medium">Servis Sedang Proses</p>
-            <p className="text-2xl font-extrabold text-blue-600 mt-1">{servisAktif} Unit</p>
+            <p className="text-xs text-slate-500 font-medium">Servis Aktif / Konfirmasi</p>
+            <p className="text-2xl font-extrabold text-blue-600 mt-1">
+              {servisMenungguKonfirmasi} Unit
+            </p>
           </div>
 
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
@@ -617,7 +622,7 @@ export default function HomePage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Keluhan / Kerusakan *
+                  Keluhan / Catatan Cek Awal *
                 </label>
                 <textarea
                   rows="2"
@@ -687,6 +692,7 @@ export default function HomePage() {
                           onChange={(e) => handleUbahStatusServis(item, e.target.value)}
                           className="border border-slate-300 rounded-md px-2 py-1 text-xs font-semibold"
                         >
+                          <option value="Konfirmasi">Konfirmasi</option>
                           <option value="Proses">Proses</option>
                           <option value="Selesai">Selesai</option>
                           <option value="Diambil">Diambil</option>
@@ -1175,7 +1181,7 @@ export default function HomePage() {
               </div>
 
               <div className="flex justify-between items-center text-sm font-extrabold pt-1">
-                <span>ESTIMASI BIAYA</span>
+                <span>TOTAL BIAYA</span>
                 <span>{formatRupiah(notaDipilih.biaya)}</span>
               </div>
 
