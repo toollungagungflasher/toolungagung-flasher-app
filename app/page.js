@@ -271,30 +271,38 @@ export default function HomePage() {
     const briText = rekBriWa.trim() || '[Nomor Rekening BRI]';
     const anText = namaPenerimaWa.trim() || '[Nama Pemilik]';
 
+    const emSalam = String.fromCodePoint(128591, 128522);
+    const emClip = String.fromCodePoint(128203);
+    const emMoney = String.fromCodePoint(128176);
+    const emSpark = String.fromCodePoint(10024);
+    const emCard = String.fromCodePoint(128179);
+    const emSmile = String.fromCodePoint(128522);
+    const emPray = String.fromCodePoint(128591);
+
     const pesan = [
-      `Halo Kak *${waModalItem.nama_pelanggan || 'Kakak'}*! \u{1F64F}\u{1F60A}`,
+      `Halo Kak *${waModalItem.nama_pelanggan || 'Kakak'}*! ${emSalam}`,
       ``,
       `Tim teknisi *TOOLUNGAGUNG FLASHER* telah selesai melakukan pengecekan pada unit *${waModalItem.tipe_hp || 'HP Kakak'}*. Berikut hasil diagnosanya:`,
       ``,
-      `\u{1F4CB} *Hasil Pengecekan*`,
-      `\u2022 Kendala: *${waModalItem.keluhan || '-'}*`,
-      `\u2022 Tindakan: *${tindakanWa.trim() || '-'}*`,
-      `\u2022 Estimasi Selesai: *${estimasiWa.trim() || '-'}*`,
+      `${emClip} *Hasil Pengecekan*`,
+      `- Kendala: *${waModalItem.keluhan || '-'}*`,
+      `- Tindakan: *${tindakanWa.trim() || '-'}*`,
+      `- Estimasi Selesai: *${estimasiWa.trim() || '-'}*`,
       ``,
-      `\u{1F4B0} *Rincian Biaya*`,
-      `\u2022 Biaya Normal: ~${biayaNormalFmt}~`,
-      `\u2022 Khusus VIP Member (Diskon 10%): *${hargaVipFmt}* \u2728`,
-      `\u2022 Garansi: *30 Hari* (Garansi Servis 1 Bulan Penuh)`,
+      `${emMoney} *Rincian Biaya*`,
+      `- Biaya Normal: ~${biayaNormalFmt}~`,
+      `- Khusus VIP Member (Diskon 10%): *${hargaVipFmt}* ${emSpark}`,
+      `- Garansi: *30 Hari* (Garansi Servis 1 Bulan Penuh)`,
       ``,
-      `\u{1F4B3} *Konfirmasi & Pembayaran DP*`,
+      `${emCard} *Konfirmasi & Pembayaran DP*`,
       `Jika pengerjaan disetujui, unit dapat langsung diproses dengan DP minimal *${dpMinimalFmt}* (sisa pelunasan saat unit diambil):`,
-      `\u2022 *BRI:* ${briText} a.n. ${anText}`,
-      `\u2022 *DANA:* 0815-5370-4576 a.n. ${anText}`,
-      `\u2022 *QRIS:* Silakan scan gambar QRIS terlampir`,
+      `- *BRI:* ${briText} a.n. ${anText}`,
+      `- *DANA:* 0815-5370-4576 a.n. ${anText}`,
+      `- *QRIS:* Silakan scan gambar QRIS terlampir`,
       ``,
-      `_Catatan: Jika saat ini belum memungkinkan transfer DP dan ingin pelunasan langsung di toko saat pengambilan unit, silakan kabari saja ya Kak\u2014tetap bisa kami bantu proses \u{1F60A}_`,
+      `_Catatan: Jika saat ini belum memungkinkan transfer DP dan ingin pelunasan langsung di toko saat pengambilan unit, silakan kabari saja ya Kak - tetap bisa kami bantu proses ${emSmile}_`,
       ``,
-      `Mohon konfirmasinya agar unit segera kami kerjakan. Terima kasih atas kepercayaannya! \u{1F64F}`,
+      `Mohon konfirmasinya agar unit segera kami kerjakan. Terima kasih atas kepercayaannya! ${emPray}`,
     ].join('\n');
 
     window.open(`https://wa.me/${nomor}?text=${encodeURIComponent(pesan)}`, '_blank');
