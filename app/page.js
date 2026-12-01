@@ -221,7 +221,6 @@ export default function HomePage() {
     const namaAdminFinal =
       adminPenerima.trim() || profil?.nama_lengkap || user?.email || 'Admin';
 
-    // Saat awal masuk (Konfirmasi), biaya & modal masih 0 karena menunggu diagnosa & deal pelanggan
     const { data: servisBaru, error } = await supabase
       .from('servis')
       .insert([
@@ -270,7 +269,6 @@ export default function HomePage() {
   };
 
   const handleUbahStatusServis = async (item, statusBaru) => {
-    // Jika berganti ke "Proses", buka modal input biaya deal, modal (0 jika tanpa modal), dan teknisi
     if (statusBaru === 'Proses') {
       setProsesModalItem(item);
       setBiayaProsesInput(String(Number(item.biaya || 0)));
@@ -677,6 +675,10 @@ export default function HomePage() {
     0
   );
 
+  // Total Setor Uang Toko = Uang Toko 60% + Total Penjualan Aksesoris - Pengeluaran Toko
+  const totalSetorUangToko =
+    totalToko60Harian + totalJualAksesorisHarian - totalPengeluaranTokoHarian;
+
   return (
     <div className="min-h-screen flex flex-col">
       <header className="bg-slate-900 text-white px-4 py-3.5 shadow no-print">
@@ -1032,8 +1034,8 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Ringkasan Hak Harian */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* Ringkasan Hak Harian + Kolom Tersendiri Total Setor Uang Toko */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
                 <p className="text-xs text-slate-500 font-medium">Laba Kotor Servis</p>
                 <p className="text-xl font-extrabold text-slate-900 mt-1">
@@ -1053,11 +1055,50 @@ export default function HomePage() {
                 </p>
               </div>
               <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-                <p className="text-xs text-slate-500 font-medium">Bagian Toko (60%)</p>
+                <p className="text-xs text-slate-500 font-medium">Uang Toko (60%)</p>
                 <p className="text-xl font-extrabold text-emerald-600 mt-1">
                   {formatRupiah(totalToko60Harian)}
                 </p>
               </div>
+              <div className="bg-slate-900 text-white p-4 rounded-xl shadow-sm border border-slate-800">
+                <p className="text-xs text-slate-300 font-semibold">Total Setor Uang Toko</p>
+                <p className="text-xl font-extrabold text-amber-300 mt-1">
+                  {formatRupiah(totalSetorUangToko)}
+                </p>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Toko 60% + Aksesoris - Keluar Toko
+                </p>
+              </div>
+            </div>
+
+            {/* Tabel Ringkasan Kolom Setoran Uang Toko Harian */}
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500 uppercase">
+                    <th className="py-2 pr-3">Uang Toko (60%)</th>
+                    <th className="py-2 pr-3">Total Penjualan Aksesoris</th>
+                    <th className="py-2 pr-3">Pengeluaran Toko</th>
+                    <th className="py-2">Total Setor Uang Toko</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="font-semibold text-slate-800">
+                    <td className="py-2.5 pr-3 text-emerald-700">
+                      {formatRupiah(totalToko60Harian)}
+                    </td>
+                    <td className="py-2.5 pr-3 text-blue-700">
+                      {formatRupiah(totalJualAksesorisHarian)}
+                    </td>
+                    <td className="py-2.5 pr-3 text-rose-700">
+                      -{formatRupiah(totalPengeluaranTokoHarian)}
+                    </td>
+                    <td className="py-2.5 font-extrabold text-slate-900">
+                      {formatRupiah(totalSetorUangToko)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
 
             {/* Penanggung Jawab Harian */}
@@ -1419,502 +1460,4 @@ export default function HomePage() {
                         <p className="font-semibold text-slate-800">{m.nama}</p>
                         <p className="text-xs text-slate-500">{m.no_wa}</p>
                       </td>
-                      <td className="py-3 pr-3 font-semibold">{m.poin} Poin</td>
-                      <td className="py-3 font-semibold text-slate-800">
-                        {formatRupiah(m.total_transaksi)}
-                      </td>
-                    </tr>
-                  ))}
-                  {daftarMember.length === 0 && (
-                    <tr>
-                      <td colSpan="4" className="py-6 text-center text-slate-400">
-                        Belum ada VIP Member terdaftar.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: KEUANGAN & KASIR (POS) */}
-        {menuAktif === 'keuangan' && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <form
-              onSubmit={handleTambahKeuangan}
-              className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-3.5"
-            >
-              <h2 className="text-base font-bold text-slate-900">Catat Kas Masuk / Keluar</h2>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Jenis</label>
-                <select
-                  value={jenisKeuangan}
-                  onChange={(e) => setJenisKeuangan(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                >
-                  <option value="Pemasukan">Pemasukan</option>
-                  <option value="Pengeluaran">Pengeluaran</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Kategori
-                </label>
-                <input
-                  type="text"
-                  value={kategoriKeuangan}
-                  onChange={(e) => setKategoriKeuangan(e.target.value)}
-                  placeholder="Penjualan Aksesoris / Beli Sparepart / Listrik"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Nominal (Rp) *
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  required
-                  value={nominalKeuangan}
-                  onChange={(e) => setNominalKeuangan(e.target.value)}
-                  placeholder="50000"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Keterangan
-                </label>
-                <input
-                  type="text"
-                  value={keteranganKeuangan}
-                  onChange={(e) => setKeteranganKeuangan(e.target.value)}
-                  placeholder="Catatan tambahan transaksi"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 rounded-lg text-sm"
-              >
-                {submitting ? 'Menyimpan...' : 'Simpan Catatan Keuangan'}
-              </button>
-            </form>
-
-            <div className="lg:col-span-2 bg-white p-5 rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-base font-bold text-slate-900">
-                  Riwayat Kas & Keuangan ({daftarKeuangan.length})
-                </h2>
-                {isPemilik && (
-                  <span className="text-xs font-semibold text-slate-600">
-                    Keluar: {formatRupiah(totalPengeluaran)}
-                  </span>
-                )}
-              </div>
-
-              {!isPemilik ? (
-                <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm">
-                  Ringkasan saldo & total omzet toko hanya ditampilkan untuk akun{' '}
-                  <strong>Pemilik</strong>. Kasir tetap bisa mencatat transaksi kas masuk/keluar
-                  di form sebelah kiri.
-                </div>
-              ) : (
-                <table className="w-full text-left border-collapse text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-xs text-slate-500 uppercase">
-                      <th className="py-2.5 pr-3">Jenis & Kategori</th>
-                      <th className="py-2.5 pr-3">Keterangan</th>
-                      <th className="py-2.5">Nominal</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {daftarKeuangan.map((k) => (
-                      <tr key={k.id}>
-                        <td className="py-3 pr-3">
-                          <span
-                            className={`text-xs font-bold px-2 py-0.5 rounded ${
-                              k.jenis === 'Pemasukan'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-rose-100 text-rose-800'
-                            }`}
-                          >
-                            {k.jenis}
-                          </span>
-                          <p className="text-xs font-semibold text-slate-700 mt-1">
-                            {k.kategori}
-                          </p>
-                        </td>
-                        <td className="py-3 pr-3 text-xs text-slate-600">
-                          {k.keterangan || '-'}
-                        </td>
-                        <td
-                          className={`py-3 font-bold ${
-                            k.jenis === 'Pemasukan' ? 'text-emerald-700' : 'text-rose-700'
-                          }`}
-                        >
-                          {k.jenis === 'Pemasukan' ? '+' : '-'} {formatRupiah(k.nominal)}
-                        </td>
-                      </tr>
-                    ))}
-                    {daftarKeuangan.length === 0 && (
-                      <tr>
-                        <td colSpan="3" className="py-6 text-center text-slate-400">
-                          Belum ada catatan keuangan.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
-        )}
-      </main>
-
-      {/* MODAL INPUT BIAYA & MODAL SAAT STATUS BERGANTI KE "PROSES" */}
-      {prosesModalItem && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSimpanKonfirmasiProses}
-            className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden"
-          >
-            <div className="px-5 py-3.5 bg-blue-700 text-white flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold">
-                  Konfirmasi Lanjut Proses — Nota {prosesModalItem.no_nota}
-                </h3>
-                <p className="text-xs text-blue-100">
-                  {prosesModalItem.nama_pelanggan} • {prosesModalItem.tipe_hp}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setProsesModalItem(null)}
-                className="text-xs bg-blue-900/60 hover:bg-blue-900 px-2.5 py-1 rounded-md"
-              >
-                Tutup
-              </button>
-            </div>
-
-            <div className="p-5 space-y-3.5 text-sm">
-              <p className="text-xs text-slate-600 bg-blue-50 border border-blue-200 rounded-lg p-3">
-                Pelanggan sudah deal lanjut servis. Masukkan biaya servis yang disepakati, biaya modal sparepart (isi <strong>0</strong> jika tidak perlu modal), serta nama teknisi.
-              </p>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Biaya Servis Deal (Rp) *
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  required
-                  value={biayaProsesInput}
-                  onChange={(e) => setBiayaProsesInput(e.target.value)}
-                  placeholder="125000"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Biaya Modal Sparepart / Bahan (Rp)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  required
-                  value={modalProsesInput}
-                  onChange={(e) => setModalProsesInput(e.target.value)}
-                  placeholder="0"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Nama Teknisi
-                </label>
-                <input
-                  type="text"
-                  value={teknisiProsesInput}
-                  onChange={(e) => setTeknisiProsesInput(e.target.value)}
-                  placeholder="Nama teknisi yang mengerjakan"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setProsesModalItem(null)}
-                className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-300 text-slate-700"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white"
-              >
-                {submitting ? 'Menyimpan...' : 'Simpan & Ubah ke Proses'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* MODAL FORM KONFIRMASI DIAGNOSA WA */}
-      {waModalItem && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-          <form
-            onSubmit={prosesKirimWA}
-            className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
-          >
-            <div className="px-5 py-3.5 bg-emerald-700 text-white flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold">
-                  Konfirmasi Diagnosa WA — Nota {waModalItem.no_nota}
-                </h3>
-                <p className="text-xs text-emerald-100">
-                  {waModalItem.nama_pelanggan} • {waModalItem.tipe_hp}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setWaModalItem(null)}
-                className="text-xs bg-emerald-900/60 hover:bg-emerald-900 px-2.5 py-1 rounded-md"
-              >
-                Tutup
-              </button>
-            </div>
-
-            <div className="p-5 space-y-3 overflow-y-auto text-sm">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Kendala Ditemukan (dari data servis)
-                </label>
-                <input
-                  type="text"
-                  readOnly
-                  value={waModalItem.keluhan || ''}
-                  className="w-full border border-slate-200 bg-slate-50 rounded-lg px-3 py-2 text-sm text-slate-700"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Tindakan Pengerjaan
-                </label>
-                <input
-                  type="text"
-                  value={tindakanWa}
-                  onChange={(e) => setTindakanWa(e.target.value)}
-                  placeholder="Misal: Penggantian IC / Ganti LCD"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Estimasi Selesai
-                </label>
-                <input
-                  type="text"
-                  value={estimasiWa}
-                  onChange={(e) => setEstimasiWa(e.target.value)}
-                  placeholder="Misal: Hari ini pukul 18.00 / ± 2 jam setelah konfirmasi"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Biaya Normal (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={biayaNormalWa}
-                    onChange={(e) => handleBiayaNormalBerubah(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Harga VIP (-10%)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={hargaVipWa}
-                    onChange={(e) => setHargaVipWa(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    DP Minimal (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={dpMinimalWa}
-                    onChange={(e) => setDpMinimalWa(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-100">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    No. Rekening BRI
-                  </label>
-                  <input
-                    type="text"
-                    value={rekBriWa}
-                    onChange={(e) => setRekBriWa(e.target.value)}
-                    placeholder="Contoh: 1234-01-000123-50-1"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Nama Pemilik Rekening / DANA
-                  </label>
-                  <input
-                    type="text"
-                    value={namaPenerimaWa}
-                    onChange={(e) => setNamaPenerimaWa(e.target.value)}
-                    placeholder="Nama a.n. penerima"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setWaModalItem(null)}
-                className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-300 text-slate-700"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
-              >
-                Buka & Kirim WhatsApp
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* MODAL PRATINJAU & CETAK STRUK NOTA SERVIS */}
-      {notaDipilih && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
-            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between no-print">
-              <span className="text-sm font-bold">Pratinjau Struk Nota Servis</span>
-              <button
-                type="button"
-                onClick={() => setNotaDipilih(null)}
-                className="text-xs bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded-md"
-              >
-                Tutup
-              </button>
-            </div>
-
-            <div id="area-cetak-nota" className="p-6 text-slate-900 font-mono text-xs space-y-3">
-              <div className="text-center border-b border-dashed border-slate-400 pb-3">
-                <p className="text-base font-extrabold tracking-wide">TOOLUNGAGUNG FLASHER</p>
-                <p className="text-[11px] text-slate-600">
-                  Spesialis Service HP, Flashing & Aksesoris
-                </p>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Tanggal: {formatTanggal(notaDipilih.created_at)}
-                </p>
-              </div>
-
-              <div className="space-y-1.5 border-b border-dashed border-slate-400 pb-3">
-                <div className="flex justify-between">
-                  <span className="text-slate-600">No. Nota</span>
-                  <span className="font-bold">{notaDipilih.no_nota}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Admin</span>
-                  <span className="font-bold">{notaDipilih.admin_penerima || '-'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Pelanggan</span>
-                  <span className="font-bold">{notaDipilih.nama_pelanggan}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">No. WA</span>
-                  <span>{notaDipilih.no_wa}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Tipe HP</span>
-                  <span className="font-bold">{notaDipilih.tipe_hp}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Status</span>
-                  <span className="font-bold">{notaDipilih.status}</span>
-                </div>
-              </div>
-
-              <div className="border-b border-dashed border-slate-400 pb-3 space-y-1">
-                <p className="text-slate-600">Keluhan / Kerusakan:</p>
-                <p className="font-semibold">{notaDipilih.keluhan}</p>
-              </div>
-
-              <div className="flex justify-between items-center text-sm font-extrabold pt-1">
-                <span>TOTAL BIAYA</span>
-                <span>{formatRupiah(notaDipilih.biaya)}</span>
-              </div>
-
-              <div className="text-center text-[11px] text-slate-600 pt-2 border-t border-dashed border-slate-400 space-y-1">
-                <p>Simpan nota ini sebagai bukti pengambilan unit.</p>
-                <p>Terima kasih atas kepercayaan Anda.</p>
-              </div>
-            </div>
-
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap gap-2 justify-end no-print">
-              <button
-                type="button"
-                onClick={() => bukaModalKonfirmasiWA(notaDipilih)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg"
-              >
-                Kirim ke WA
-              </button>
-              <button
-                type="button"
-                onClick={handleCetakNota}
-                className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-lg"
-              >
-                Cetak Nota
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+                      <td className="py-3 pr-3 font-semibold">{
