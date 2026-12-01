@@ -80,20 +80,25 @@ export default function HomePage() {
   const [rekBriWa, setRekBriWa] = useState('');
   const [namaPenerimaWa, setNamaPenerimaWa] = useState('');
 
+  // State Modal Saat Status Berubah Menjadi "Proses"
+  const [prosesModalItem, setProsesModalItem] = useState(null);
+  const [biayaProsesInput, setBiayaProsesInput] = useState('');
+  const [modalProsesInput, setModalProsesInput] = useState('0');
+  const [teknisiProsesInput, setTeknisiProsesInput] = useState('');
+
   const [daftarServis, setDaftarServis] = useState([]);
   const [daftarMember, setDaftarMember] = useState([]);
   const [daftarKeuangan, setDaftarKeuangan] = useState([]);
   const [daftarRekapHarian, setDaftarRekapHarian] = useState([]);
 
-  // Form Servis HP
+  // Form Servis HP (saat masuk / konfirmasi)
   const [noNota, setNoNota] = useState('');
+  const [adminPenerima, setAdminPenerima] = useState('');
   const [namaPelanggan, setNamaPelanggan] = useState('');
   const [noWaServis, setNoWaServis] = useState('');
   const [memberTerpilih, setMemberTerpilih] = useState('');
   const [tipeHp, setTipeHp] = useState('');
   const [keluhan, setKeluhan] = useState('');
-  const [biayaServis, setBiayaServis] = useState('');
-  const [modalServis, setModalServis] = useState('');
 
   // Form VIP Member
   const [kodeMember, setKodeMember] = useState('');
@@ -156,7 +161,9 @@ export default function HomePage() {
       .select('*')
       .eq('id', userId)
       .single();
-    setProfil(data || { nama_lengkap: 'Staff Toko', role: 'kasir' });
+    const profilFinal = data || { nama_lengkap: 'Staff Toko', role: 'kasir' };
+    setProfil(profilFinal);
+    setAdminPenerima((prev) => prev || profilFinal.nama_lengkap || '');
   };
 
   const muatSemuaData = async () => {
@@ -211,9 +218,10 @@ export default function HomePage() {
 
     const notaOtomatis =
       noNota.trim() || `TF-${Math.floor(100000 + Math.random() * 900000)}`;
-    const nominal = Number(biayaServis || 0);
-    const modalNominal = Number(modalServis || 0);
+    const namaAdminFinal =
+      adminPenerima.trim() || profil?.nama_lengkap || user?.email || 'Admin';
 
+    // Saat awal masuk (Konfirmasi), biaya & modal masih 0 karena menunggu diagnosa & deal pelanggan
     const { data: servisBaru, error } = await supabase
       .from('servis')
       .insert([
@@ -224,27 +232,16 @@ export default function HomePage() {
           member_id: memberTerpilih || null,
           tipe_hp: tipeHp.trim(),
           keluhan: keluhan.trim(),
+          admin_penerima: namaAdminFinal,
           status: 'Konfirmasi',
-          biaya: nominal,
-          modal: modalNominal,
+          biaya: 0,
+          modal: 0,
         },
       ])
       .select()
       .single();
 
     if (!error && servisBaru) {
-      if (nominal > 0) {
-        await supabase.from('keuangan').insert([
-          {
-            jenis: 'Pemasukan',
-            kategori: 'Servis HP',
-            keterangan: `Nota ${notaOtomatis} - ${tipeHp} (${namaPelanggan})`,
-            nominal,
-            servis_id: servisBaru.id,
-          },
-        ]);
-      }
-
       if (memberTerpilih) {
         const m = daftarMember.find((item) => item.id === memberTerpilih);
         if (m) {
@@ -252,7 +249,6 @@ export default function HomePage() {
             .from('vip_members')
             .update({
               poin: Number(m.poin || 0) + 1,
-              total_transaksi: Number(m.total_transaksi || 0) + nominal,
             })
             .eq('id', m.id);
         }
@@ -264,16 +260,25 @@ export default function HomePage() {
       setMemberTerpilih('');
       setTipeHp('');
       setKeluhan('');
-      setBiayaServis('');
-      setModalServis('');
       await muatSemuaData();
       setNotaDipilih(servisBaru);
-      tampilkanNotif(`Servis ${notaOtomatis} berhasil disimpan! Pratinjau nota siap.`);
+      tampilkanNotif(
+        `Servis ${notaOtomatis} masuk dengan status "Konfirmasi". Isi biaya & modal saat lanjut ke "Proses".`
+      );
     }
     setSubmitting(false);
   };
 
   const handleUbahStatusServis = async (item, statusBaru) => {
+    // Jika berganti ke "Proses", buka modal input biaya deal, modal (0 jika tanpa modal), dan teknisi
+    if (statusBaru === 'Proses') {
+      setProsesModalItem(item);
+      setBiayaProsesInput(String(Number(item.biaya || 0)));
+      setModalProsesInput(String(Number(item.modal || 0)));
+      setTeknisiProsesInput(item.teknisi || namaTeknisiHarian || '');
+      return;
+    }
+
     await supabase.from('servis').update({ status: statusBaru }).eq('id', item.id);
     await muatSemuaData();
     if (notaDipilih?.id === item.id) {
@@ -282,8 +287,76 @@ export default function HomePage() {
     tampilkanNotif(`Status nota ${item.no_nota} diubah menjadi "${statusBaru}".`);
   };
 
+  const handleSimpanKonfirmasiProses = async (e) => {
+    e.preventDefault();
+    if (!prosesModalItem) return;
+    setSubmitting(true);
+
+    const biayaDeal = Math.max(0, Number(biayaProsesInput || 0));
+    const modalSparepart = Math.max(0, Number(modalProsesInput || 0));
+    const teknisiFinal = teknisiProsesInput.trim() || '-';
+
+    const { error } = await supabase
+      .from('servis')
+      .update({
+        status: 'Proses',
+        biaya: biayaDeal,
+        modal: modalSparepart,
+        teknisi: teknisiFinal,
+      })
+      .eq('id', prosesModalItem.id);
+
+    if (!error) {
+      const sudahAdaKas = daftarKeuangan.some(
+        (k) => k.servis_id === prosesModalItem.id && k.kategori === 'Servis HP'
+      );
+
+      if (biayaDeal > 0 && !sudahAdaKas) {
+        await supabase.from('keuangan').insert([
+          {
+            jenis: 'Pemasukan',
+            kategori: 'Servis HP',
+            keterangan: `Nota ${prosesModalItem.no_nota} - ${prosesModalItem.tipe_hp} (${prosesModalItem.nama_pelanggan})`,
+            nominal: biayaDeal,
+            servis_id: prosesModalItem.id,
+          },
+        ]);
+      }
+
+      if (prosesModalItem.member_id && biayaDeal > 0) {
+        const m = daftarMember.find((item) => item.id === prosesModalItem.member_id);
+        if (m) {
+          await supabase
+            .from('vip_members')
+            .update({
+              total_transaksi: Number(m.total_transaksi || 0) + biayaDeal,
+            })
+            .eq('id', m.id);
+        }
+      }
+
+      await muatSemuaData();
+      if (notaDipilih?.id === prosesModalItem.id) {
+        setNotaDipilih({
+          ...prosesModalItem,
+          status: 'Proses',
+          biaya: biayaDeal,
+          modal: modalSparepart,
+          teknisi: teknisiFinal,
+        });
+      }
+      tampilkanNotif(
+        `Nota ${prosesModalItem.no_nota} masuk "Proses" (Biaya: ${formatRupiah(
+          biayaDeal
+        )}, Modal: ${formatRupiah(modalSparepart)}).`
+      );
+      setProsesModalItem(null);
+    }
+    setSubmitting(false);
+  };
+
   const handleUpdateModalServis = async (item, modalBaru) => {
-    const nilaiModal = Number(modalBaru || 0);
+    const nilaiModal = Math.max(0, Number(modalBaru || 0));
     await supabase.from('servis').update({ modal: nilaiModal }).eq('id', item.id);
     await muatSemuaData();
     tampilkanNotif(`Modal nota ${item.no_nota} diperbarui ke ${formatRupiah(nilaiModal)}.`);
@@ -727,6 +800,23 @@ export default function HomePage() {
               className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-3.5"
             >
               <h2 className="text-base font-bold text-slate-900">Input Servis HP Baru</h2>
+              <p className="text-xs text-slate-500">
+                Status awal <strong>Konfirmasi</strong>. Biaya & modal diisi saat pelanggan deal dan status berubah ke <strong>Proses</strong>.
+              </p>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Nama Admin *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={adminPenerima}
+                  onChange={(e) => setAdminPenerima(e.target.value)}
+                  placeholder="Nama admin penerima unit"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -815,36 +905,6 @@ export default function HomePage() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Biaya Servis (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={biayaServis}
-                    onChange={(e) => setBiayaServis(e.target.value)}
-                    placeholder="150000"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Modal Sparepart (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={modalServis}
-                    onChange={(e) => setModalServis(e.target.value)}
-                    placeholder="50000"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-
               <button
                 type="submit"
                 disabled={submitting}
@@ -861,7 +921,7 @@ export default function HomePage() {
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 text-xs text-slate-500 uppercase">
-                    <th className="py-2.5 pr-3">Nota & Pelanggan</th>
+                    <th className="py-2.5 pr-3">Nota, Admin & Pelanggan</th>
                     <th className="py-2.5 pr-3">HP & Keluhan</th>
                     <th className="py-2.5 pr-3">Biaya & Modal</th>
                     <th className="py-2.5 pr-3">Status</th>
@@ -874,15 +934,34 @@ export default function HomePage() {
                       <td className="py-3 pr-3">
                         <p className="font-bold text-slate-900">{item.no_nota}</p>
                         <p className="text-xs text-slate-600">{item.nama_pelanggan}</p>
-                        <p className="text-xs text-slate-400">{item.no_wa}</p>
+                        <p className="text-xs text-slate-400">
+                          Admin: {item.admin_penerima || '-'} • {item.no_wa}
+                        </p>
                       </td>
                       <td className="py-3 pr-3">
                         <p className="font-semibold text-slate-800">{item.tipe_hp}</p>
                         <p className="text-xs text-slate-500">{item.keluhan}</p>
+                        {item.teknisi && (
+                          <p className="text-[11px] text-blue-700 mt-0.5">
+                            Teknisi: {item.teknisi}
+                          </p>
+                        )}
                       </td>
                       <td className="py-3 pr-3 text-xs">
-                        <p className="font-bold text-slate-800">{formatRupiah(item.biaya)}</p>
-                        <p className="text-slate-500">Modal: {formatRupiah(item.modal)}</p>
+                        {item.status === 'Konfirmasi' && Number(item.biaya || 0) === 0 ? (
+                          <span className="text-amber-700 font-semibold">
+                            Menunggu deal
+                          </span>
+                        ) : (
+                          <>
+                            <p className="font-bold text-slate-800">
+                              {formatRupiah(item.biaya)}
+                            </p>
+                            <p className="text-slate-500">
+                              Modal: {formatRupiah(item.modal)}
+                            </p>
+                          </>
+                        )}
                       </td>
                       <td className="py-3 pr-3">
                         <select
@@ -985,7 +1064,7 @@ export default function HomePage() {
             <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Admin Penerima
+                  Admin Penerima (Default bila kosong)
                 </label>
                 <input
                   type="text"
@@ -1009,7 +1088,7 @@ export default function HomePage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Teknisi
+                  Teknisi (Default bila kosong)
                 </label>
                 <input
                   type="text"
@@ -1072,8 +1151,9 @@ export default function HomePage() {
                         {formatRupiah(row.toko60)}
                       </td>
                       <td className="py-2.5 text-slate-600">
-                        {adminPenerimaHarian || '-'} / {adminPenyerahHarian || '-'} /{' '}
-                        {namaTeknisiHarian || '-'}
+                        {row.admin_penerima || adminPenerimaHarian || '-'} /{' '}
+                        {adminPenyerahHarian || '-'} /{' '}
+                        {row.teknisi || namaTeknisiHarian || '-'}
                       </td>
                     </tr>
                   ))}
@@ -1116,7 +1196,10 @@ export default function HomePage() {
                 <h3 className="text-sm font-bold text-slate-900">
                   Penjualan Aksesoris Harian ({tanggalRekap})
                 </h3>
-                <form onSubmit={handleTambahAksesorisHarian} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                <form
+                  onSubmit={handleTambahAksesorisHarian}
+                  className="grid grid-cols-1 sm:grid-cols-4 gap-2.5"
+                >
                   <input
                     type="text"
                     required
@@ -1148,7 +1231,7 @@ export default function HomePage() {
                     min="0"
                     value={modalAksesoris}
                     onChange={(e) => setModalAksesoris(e.target.value)}
-                    placeholder="Modal (opsional)"
+                    placeholder="Modal (0 jika tidak ada)"
                     className="sm:col-span-2 border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
                   />
                   <button
@@ -1497,6 +1580,100 @@ export default function HomePage() {
         )}
       </main>
 
+      {/* MODAL INPUT BIAYA & MODAL SAAT STATUS BERGANTI KE "PROSES" */}
+      {prosesModalItem && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSimpanKonfirmasiProses}
+            className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden"
+          >
+            <div className="px-5 py-3.5 bg-blue-700 text-white flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold">
+                  Konfirmasi Lanjut Proses — Nota {prosesModalItem.no_nota}
+                </h3>
+                <p className="text-xs text-blue-100">
+                  {prosesModalItem.nama_pelanggan} • {prosesModalItem.tipe_hp}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProsesModalItem(null)}
+                className="text-xs bg-blue-900/60 hover:bg-blue-900 px-2.5 py-1 rounded-md"
+              >
+                Tutup
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3.5 text-sm">
+              <p className="text-xs text-slate-600 bg-blue-50 border border-blue-200 rounded-lg p-3">
+                Pelanggan sudah deal lanjut servis. Masukkan biaya servis yang disepakati, biaya modal sparepart (isi <strong>0</strong> jika tidak perlu modal), serta nama teknisi.
+              </p>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Biaya Servis Deal (Rp) *
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={biayaProsesInput}
+                  onChange={(e) => setBiayaProsesInput(e.target.value)}
+                  placeholder="125000"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Biaya Modal Sparepart / Bahan (Rp)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={modalProsesInput}
+                  onChange={(e) => setModalProsesInput(e.target.value)}
+                  placeholder="0"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Nama Teknisi
+                </label>
+                <input
+                  type="text"
+                  value={teknisiProsesInput}
+                  onChange={(e) => setTeknisiProsesInput(e.target.value)}
+                  placeholder="Nama teknisi yang mengerjakan"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setProsesModalItem(null)}
+                className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-300 text-slate-700"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white"
+              >
+                {submitting ? 'Menyimpan...' : 'Simpan & Ubah ke Proses'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* MODAL FORM KONFIRMASI DIAGNOSA WA */}
       {waModalItem && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
@@ -1680,6 +1857,10 @@ export default function HomePage() {
                 <div className="flex justify-between">
                   <span className="text-slate-600">No. Nota</span>
                   <span className="font-bold">{notaDipilih.no_nota}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Admin</span>
+                  <span className="font-bold">{notaDipilih.admin_penerima || '-'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Pelanggan</span>
