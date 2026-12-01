@@ -27,6 +27,33 @@ const formatWA = (no) => {
   return bersih;
 };
 
+const getTanggalLokal = (isoOrDate = new Date()) => {
+  const d = new Date(isoOrDate);
+  const tahun = d.getFullYear();
+  const bulan = String(d.getMonth() + 1).padStart(2, '0');
+  const hari = String(d.getDate()).padStart(2, '0');
+  return `${tahun}-${bulan}-${hari}`;
+};
+
+const hitungBagiHasilServis = (biaya, modal) => {
+  const biayaAngka = Number(biaya || 0);
+  const modalAngka = Number(modal || 0);
+  const labaKotor = biayaAngka - modalAngka;
+  const admin5 = labaKotor * 0.05;
+  const labaBersih = labaKotor - admin5;
+  const teknisi40 = labaBersih * 0.4;
+  const toko60 = labaBersih * 0.6;
+  return {
+    biaya: biayaAngka,
+    modal: modalAngka,
+    labaKotor,
+    admin5,
+    labaBersih,
+    teknisi40,
+    toko60,
+  };
+};
+
 export default function HomePage() {
   const [user, setUser] = useState(null);
   const [profil, setProfil] = useState(null);
@@ -56,6 +83,7 @@ export default function HomePage() {
   const [daftarServis, setDaftarServis] = useState([]);
   const [daftarMember, setDaftarMember] = useState([]);
   const [daftarKeuangan, setDaftarKeuangan] = useState([]);
+  const [daftarRekapHarian, setDaftarRekapHarian] = useState([]);
 
   // Form Servis HP
   const [noNota, setNoNota] = useState('');
@@ -65,6 +93,7 @@ export default function HomePage() {
   const [tipeHp, setTipeHp] = useState('');
   const [keluhan, setKeluhan] = useState('');
   const [biayaServis, setBiayaServis] = useState('');
+  const [modalServis, setModalServis] = useState('');
 
   // Form VIP Member
   const [kodeMember, setKodeMember] = useState('');
@@ -76,6 +105,23 @@ export default function HomePage() {
   const [kategoriKeuangan, setKategoriKeuangan] = useState('Penjualan Aksesoris / POS');
   const [keteranganKeuangan, setKeteranganKeuangan] = useState('');
   const [nominalKeuangan, setNominalKeuangan] = useState('');
+
+  // State Rekap Harian
+  const [tanggalRekap, setTanggalRekap] = useState(getTanggalLokal());
+  const [adminPenerimaHarian, setAdminPenerimaHarian] = useState('');
+  const [adminPenyerahHarian, setAdminPenyerahHarian] = useState('');
+  const [namaTeknisiHarian, setNamaTeknisiHarian] = useState('');
+
+  // Form Aksesoris Harian
+  const [namaAksesoris, setNamaAksesoris] = useState('');
+  const [jmlAksesoris, setJmlAksesoris] = useState('1');
+  const [hargaJualAksesoris, setHargaJualAksesoris] = useState('');
+  const [modalAksesoris, setModalAksesoris] = useState('');
+
+  // Form Pengeluaran Toko & Teknisi Harian
+  const [jenisPengeluaranHarian, setJenisPengeluaranHarian] = useState('pengeluaran_toko');
+  const [ketPengeluaranHarian, setKetPengeluaranHarian] = useState('');
+  const [nominalPengeluaranHarian, setNominalPengeluaranHarian] = useState('');
 
   useEffect(() => {
     const cekSesi = async () => {
@@ -114,14 +160,16 @@ export default function HomePage() {
   };
 
   const muatSemuaData = async () => {
-    const [resServis, resMember, resKeuangan] = await Promise.all([
+    const [resServis, resMember, resKeuangan, resRekap] = await Promise.all([
       supabase.from('servis').select('*').order('created_at', { ascending: false }),
       supabase.from('vip_members').select('*').order('created_at', { ascending: false }),
       supabase.from('keuangan').select('*').order('tanggal', { ascending: false }),
+      supabase.from('rekap_harian_item').select('*').order('created_at', { ascending: false }),
     ]);
     if (resServis.data) setDaftarServis(resServis.data);
     if (resMember.data) setDaftarMember(resMember.data);
     if (resKeuangan.data) setDaftarKeuangan(resKeuangan.data);
+    if (resRekap.data) setDaftarRekapHarian(resRekap.data);
   };
 
   const tampilkanNotif = (teks) => {
@@ -164,6 +212,7 @@ export default function HomePage() {
     const notaOtomatis =
       noNota.trim() || `TF-${Math.floor(100000 + Math.random() * 900000)}`;
     const nominal = Number(biayaServis || 0);
+    const modalNominal = Number(modalServis || 0);
 
     const { data: servisBaru, error } = await supabase
       .from('servis')
@@ -177,6 +226,7 @@ export default function HomePage() {
           keluhan: keluhan.trim(),
           status: 'Konfirmasi',
           biaya: nominal,
+          modal: modalNominal,
         },
       ])
       .select()
@@ -215,6 +265,7 @@ export default function HomePage() {
       setTipeHp('');
       setKeluhan('');
       setBiayaServis('');
+      setModalServis('');
       await muatSemuaData();
       setNotaDipilih(servisBaru);
       tampilkanNotif(`Servis ${notaOtomatis} berhasil disimpan! Pratinjau nota siap.`);
@@ -229,6 +280,74 @@ export default function HomePage() {
       setNotaDipilih({ ...item, status: statusBaru });
     }
     tampilkanNotif(`Status nota ${item.no_nota} diubah menjadi "${statusBaru}".`);
+  };
+
+  const handleUpdateModalServis = async (item, modalBaru) => {
+    const nilaiModal = Number(modalBaru || 0);
+    await supabase.from('servis').update({ modal: nilaiModal }).eq('id', item.id);
+    await muatSemuaData();
+    tampilkanNotif(`Modal nota ${item.no_nota} diperbarui ke ${formatRupiah(nilaiModal)}.`);
+  };
+
+  const handleTambahAksesorisHarian = async (e) => {
+    e.preventDefault();
+    if (!namaAksesoris.trim()) return;
+    setSubmitting(true);
+
+    const jml = Math.max(1, Number(jmlAksesoris || 1));
+    const hargaJual = Number(hargaJualAksesoris || 0);
+    const modalItem = Number(modalAksesoris || 0);
+
+    const { error } = await supabase.from('rekap_harian_item').insert([
+      {
+        tanggal: tanggalRekap,
+        bagian: 'aksesoris',
+        nama_atau_keterangan: namaAksesoris.trim(),
+        jumlah: jml,
+        harga_jual: hargaJual,
+        modal: modalItem,
+      },
+    ]);
+
+    if (!error) {
+      setNamaAksesoris('');
+      setJmlAksesoris('1');
+      setHargaJualAksesoris('');
+      setModalAksesoris('');
+      await muatSemuaData();
+      tampilkanNotif('Penjualan aksesoris harian tersimpan.');
+    }
+    setSubmitting(false);
+  };
+
+  const handleTambahPengeluaranHarian = async (e) => {
+    e.preventDefault();
+    const nominal = Number(nominalPengeluaranHarian || 0);
+    if (!ketPengeluaranHarian.trim() || nominal <= 0) return;
+    setSubmitting(true);
+
+    const { error } = await supabase.from('rekap_harian_item').insert([
+      {
+        tanggal: tanggalRekap,
+        bagian: jenisPengeluaranHarian,
+        nama_atau_keterangan: ketPengeluaranHarian.trim(),
+        jumlah: 1,
+        harga_jual: 0,
+        modal: nominal,
+      },
+    ]);
+
+    if (!error) {
+      setKetPengeluaranHarian('');
+      setNominalPengeluaranHarian('');
+      await muatSemuaData();
+      tampilkanNotif(
+        jenisPengeluaranHarian === 'pengeluaran_toko'
+          ? 'Pengeluaran toko harian tersimpan.'
+          : 'Pengeluaran teknisi harian tersimpan.'
+      );
+    }
+    setSubmitting(false);
   };
 
   const bukaModalKonfirmasiWA = (item) => {
@@ -276,17 +395,17 @@ export default function HomePage() {
       ``,
       `Tim teknisi *TOOLUNGAGUNG FLASHER* telah selesai melakukan pengecekan pada unit *${waModalItem.tipe_hp || 'HP Kakak'}*. Berikut hasil diagnosanya:`,
       ``,
-      `*HASIL PENGECEKAN*`,
+      `*Hasil Pengecekan*`,
       `- Kendala: *${waModalItem.keluhan || '-'}*`,
       `- Tindakan: *${tindakanWa.trim() || '-'}*`,
       `- Estimasi Selesai: *${estimasiWa.trim() || '-'}*`,
       ``,
-      `*RINCIAN BIAYA*`,
+      `*Rincian Biaya*`,
       `- Biaya Normal: ~${biayaNormalFmt}~`,
       `- Khusus VIP Member (Diskon 10%): *${hargaVipFmt}*`,
       `- Garansi: *30 Hari* (Garansi Servis 1 Bulan Penuh)`,
       ``,
-      `*KONFIRMASI & PEMBAYARAN DP*`,
+      `*Konfirmasi & Pembayaran DP*`,
       `Jika pengerjaan disetujui, unit dapat langsung diproses dengan DP minimal *${dpMinimalFmt}* (sisa pelunasan saat unit diambil):`,
       `- *BRI:* ${briText} a.n. ${anText}`,
       `- *DANA:* 0815-5370-4576 a.n. ${anText}`,
@@ -441,6 +560,50 @@ export default function HomePage() {
     (s) => s.status === 'Konfirmasi' || s.status === 'Proses'
   ).length;
 
+  // Data Rekapitulasi Harian berdasarkan tanggal terpilih (servis berstatus "Diambil")
+  const servisDiambilHariIni = daftarServis.filter(
+    (s) => s.status === 'Diambil' && getTanggalLokal(s.created_at) === tanggalRekap
+  );
+
+  const barisServisHarian = servisDiambilHariIni.map((item) => ({
+    ...item,
+    ...hitungBagiHasilServis(item.biaya, item.modal),
+  }));
+
+  const totalBiayaServisHarian = barisServisHarian.reduce((a, b) => a + b.biaya, 0);
+  const totalModalServisHarian = barisServisHarian.reduce((a, b) => a + b.modal, 0);
+  const totalLabaKotorHarian = barisServisHarian.reduce((a, b) => a + b.labaKotor, 0);
+  const totalAdmin5Harian = barisServisHarian.reduce((a, b) => a + b.admin5, 0);
+  const totalLabaBersihHarian = barisServisHarian.reduce((a, b) => a + b.labaBersih, 0);
+  const totalTeknisi40Harian = barisServisHarian.reduce((a, b) => a + b.teknisi40, 0);
+  const totalToko60Harian = barisServisHarian.reduce((a, b) => a + b.toko60, 0);
+
+  const itemRekapTanggal = daftarRekapHarian.filter((r) => r.tanggal === tanggalRekap);
+  const listAksesorisHarian = itemRekapTanggal.filter((r) => r.bagian === 'aksesoris');
+  const listPengeluaranTokoHarian = itemRekapTanggal.filter(
+    (r) => r.bagian === 'pengeluaran_toko'
+  );
+  const listPengeluaranTeknisiHarian = itemRekapTanggal.filter(
+    (r) => r.bagian === 'pengeluaran_teknisi'
+  );
+
+  const totalJualAksesorisHarian = listAksesorisHarian.reduce(
+    (a, b) => a + Number(b.harga_jual || 0),
+    0
+  );
+  const totalModalAksesorisHarian = listAksesorisHarian.reduce(
+    (a, b) => a + Number(b.modal || 0),
+    0
+  );
+  const totalPengeluaranTokoHarian = listPengeluaranTokoHarian.reduce(
+    (a, b) => a + Number(b.modal || 0),
+    0
+  );
+  const totalPengeluaranTeknisiHarian = listPengeluaranTeknisiHarian.reduce(
+    (a, b) => a + Number(b.modal || 0),
+    0
+  );
+
   return (
     <div className="min-h-screen flex flex-col">
       <header className="bg-slate-900 text-white px-4 py-3.5 shadow no-print">
@@ -523,6 +686,16 @@ export default function HomePage() {
             }`}
           >
             Servis HP & WhatsApp
+          </button>
+          <button
+            onClick={() => setMenuAktif('rekap_harian')}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold ${
+              menuAktif === 'rekap_harian'
+                ? 'bg-blue-600 text-white'
+                : 'bg-white text-slate-700 border border-slate-200'
+            }`}
+          >
+            Rekap Harian (Admin 5% & Teknisi 40%)
           </button>
           <button
             onClick={() => setMenuAktif('member')}
@@ -642,18 +815,34 @@ export default function HomePage() {
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Biaya Servis (Rp)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={biayaServis}
-                  onChange={(e) => setBiayaServis(e.target.value)}
-                  placeholder="150000"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Biaya Servis (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={biayaServis}
+                    onChange={(e) => setBiayaServis(e.target.value)}
+                    placeholder="150000"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Modal Sparepart (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={modalServis}
+                    onChange={(e) => setModalServis(e.target.value)}
+                    placeholder="50000"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                  />
+                </div>
               </div>
 
               <button
@@ -674,7 +863,7 @@ export default function HomePage() {
                   <tr className="border-b border-slate-200 text-xs text-slate-500 uppercase">
                     <th className="py-2.5 pr-3">Nota & Pelanggan</th>
                     <th className="py-2.5 pr-3">HP & Keluhan</th>
-                    <th className="py-2.5 pr-3">Biaya</th>
+                    <th className="py-2.5 pr-3">Biaya & Modal</th>
                     <th className="py-2.5 pr-3">Status</th>
                     <th className="py-2.5">Aksi</th>
                   </tr>
@@ -691,8 +880,9 @@ export default function HomePage() {
                         <p className="font-semibold text-slate-800">{item.tipe_hp}</p>
                         <p className="text-xs text-slate-500">{item.keluhan}</p>
                       </td>
-                      <td className="py-3 pr-3 font-semibold text-slate-800">
-                        {formatRupiah(item.biaya)}
+                      <td className="py-3 pr-3 text-xs">
+                        <p className="font-bold text-slate-800">{formatRupiah(item.biaya)}</p>
+                        <p className="text-slate-500">Modal: {formatRupiah(item.modal)}</p>
                       </td>
                       <td className="py-3 pr-3">
                         <select
@@ -736,6 +926,332 @@ export default function HomePage() {
                   )}
                 </tbody>
               </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB REKAP HARIAN */}
+        {menuAktif === 'rekap_harian' && (
+          <div className="space-y-5">
+            <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Rekapitulasi Keuangan Harian (Servis Diambil Hari Ini)
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Bagian Admin 5% dan Teknisi 40% dihitung langsung per unit agar siap diserahkan di hari yang sama.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-semibold text-slate-600">Tanggal Rekap:</label>
+                <input
+                  type="date"
+                  value={tanggalRekap}
+                  onChange={(e) => setTanggalRekap(e.target.value)}
+                  className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
+                />
+              </div>
+            </div>
+
+            {/* Ringkasan Hak Harian */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                <p className="text-xs text-slate-500 font-medium">Laba Kotor Servis</p>
+                <p className="text-xl font-extrabold text-slate-900 mt-1">
+                  {formatRupiah(totalLabaKotorHarian)}
+                </p>
+              </div>
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                <p className="text-xs text-slate-500 font-medium">Hak Admin (5%)</p>
+                <p className="text-xl font-extrabold text-amber-600 mt-1">
+                  {formatRupiah(totalAdmin5Harian)}
+                </p>
+              </div>
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                <p className="text-xs text-slate-500 font-medium">Hak Teknisi (40%)</p>
+                <p className="text-xl font-extrabold text-blue-600 mt-1">
+                  {formatRupiah(totalTeknisi40Harian)}
+                </p>
+              </div>
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                <p className="text-xs text-slate-500 font-medium">Bagian Toko (60%)</p>
+                <p className="text-xl font-extrabold text-emerald-600 mt-1">
+                  {formatRupiah(totalToko60Harian)}
+                </p>
+              </div>
+            </div>
+
+            {/* Penanggung Jawab Harian */}
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Admin Penerima
+                </label>
+                <input
+                  type="text"
+                  value={adminPenerimaHarian}
+                  onChange={(e) => setAdminPenerimaHarian(e.target.value)}
+                  placeholder="Nama admin penerima"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Admin Penyerah
+                </label>
+                <input
+                  type="text"
+                  value={adminPenyerahHarian}
+                  onChange={(e) => setAdminPenyerahHarian(e.target.value)}
+                  placeholder="Nama admin penyerah"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Teknisi
+                </label>
+                <input
+                  type="text"
+                  value={namaTeknisiHarian}
+                  onChange={(e) => setNamaTeknisiHarian(e.target.value)}
+                  placeholder="Nama teknisi"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
+                />
+              </div>
+            </div>
+
+            {/* Tabel Servis Diambil Hari Ini */}
+            <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+              <h3 className="text-sm font-bold text-slate-900 mb-3">
+                Rekapan Servis HP/Laptop Diambil ({tanggalRekap}) — {barisServisHarian.length} Unit
+              </h3>
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500 uppercase">
+                    <th className="py-2 pr-3">Tipe HP/Laptop</th>
+                    <th className="py-2 pr-3">Kerusakan</th>
+                    <th className="py-2 pr-3">Biaya</th>
+                    <th className="py-2 pr-3">Modal</th>
+                    <th className="py-2 pr-3">Laba Kotor</th>
+                    <th className="py-2 pr-3">5% Admin</th>
+                    <th className="py-2 pr-3">Laba Bersih</th>
+                    <th className="py-2 pr-3">Teknisi 40%</th>
+                    <th className="py-2 pr-3">Toko 60%</th>
+                    <th className="py-2">Admin / Teknisi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {barisServisHarian.map((row) => (
+                    <tr key={row.id}>
+                      <td className="py-2.5 pr-3 font-bold text-slate-900">{row.tipe_hp}</td>
+                      <td className="py-2.5 pr-3 text-slate-600">{row.keluhan}</td>
+                      <td className="py-2.5 pr-3 font-semibold">{formatRupiah(row.biaya)}</td>
+                      <td className="py-2.5 pr-3">
+                        <input
+                          type="number"
+                          min="0"
+                          defaultValue={row.modal || 0}
+                          onBlur={(e) => handleUpdateModalServis(row, e.target.value)}
+                          className="w-24 border border-slate-300 rounded px-2 py-1 text-xs"
+                        />
+                      </td>
+                      <td className="py-2.5 pr-3 font-semibold">
+                        {formatRupiah(row.labaKotor)}
+                      </td>
+                      <td className="py-2.5 pr-3 font-semibold text-amber-700">
+                        {formatRupiah(row.admin5)}
+                      </td>
+                      <td className="py-2.5 pr-3 font-semibold">
+                        {formatRupiah(row.labaBersih)}
+                      </td>
+                      <td className="py-2.5 pr-3 font-semibold text-blue-700">
+                        {formatRupiah(row.teknisi40)}
+                      </td>
+                      <td className="py-2.5 pr-3 font-semibold text-emerald-700">
+                        {formatRupiah(row.toko60)}
+                      </td>
+                      <td className="py-2.5 text-slate-600">
+                        {adminPenerimaHarian || '-'} / {adminPenyerahHarian || '-'} /{' '}
+                        {namaTeknisiHarian || '-'}
+                      </td>
+                    </tr>
+                  ))}
+                  {barisServisHarian.length === 0 && (
+                    <tr>
+                      <td colSpan="10" className="py-5 text-center text-slate-400">
+                        Belum ada servis berstatus "Diambil" pada tanggal {tanggalRekap}.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+                {barisServisHarian.length > 0 && (
+                  <tfoot>
+                    <tr className="border-t-2 border-slate-300 font-extrabold bg-slate-50 text-slate-900">
+                      <td className="py-2.5 pr-3" colSpan="2">
+                        JUMLAH SERVIS
+                      </td>
+                      <td className="py-2.5 pr-3">{formatRupiah(totalBiayaServisHarian)}</td>
+                      <td className="py-2.5 pr-3">{formatRupiah(totalModalServisHarian)}</td>
+                      <td className="py-2.5 pr-3">{formatRupiah(totalLabaKotorHarian)}</td>
+                      <td className="py-2.5 pr-3 text-amber-700">
+                        {formatRupiah(totalAdmin5Harian)}
+                      </td>
+                      <td className="py-2.5 pr-3">{formatRupiah(totalLabaBersihHarian)}</td>
+                      <td className="py-2.5 pr-3 text-blue-700">
+                        {formatRupiah(totalTeknisi40Harian)}
+                      </td>
+                      <td className="py-2.5 pr-3 text-emerald-700" colSpan="2">
+                        {formatRupiah(totalToko60Harian)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+
+            {/* Aksesoris & Pengeluaran Toko / Teknisi Harian */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Penjualan Aksesoris Harian ({tanggalRekap})
+                </h3>
+                <form onSubmit={handleTambahAksesorisHarian} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                  <input
+                    type="text"
+                    required
+                    value={namaAksesoris}
+                    onChange={(e) => setNamaAksesoris(e.target.value)}
+                    placeholder="Nama aksesoris"
+                    className="sm:col-span-2 border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={jmlAksesoris}
+                    onChange={(e) => setJmlAksesoris(e.target.value)}
+                    placeholder="Jml"
+                    className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={hargaJualAksesoris}
+                    onChange={(e) => setHargaJualAksesoris(e.target.value)}
+                    placeholder="Harga jual"
+                    className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    value={modalAksesoris}
+                    onChange={(e) => setModalAksesoris(e.target.value)}
+                    placeholder="Modal (opsional)"
+                    className="sm:col-span-2 border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="sm:col-span-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-1.5 rounded-lg text-sm"
+                  >
+                    Tambah Aksesoris
+                  </button>
+                </form>
+
+                <div className="divide-y divide-slate-100 text-xs">
+                  {listAksesorisHarian.map((a) => (
+                    <div key={a.id} className="py-2 flex justify-between">
+                      <span>
+                        <strong>{a.nama_atau_keterangan}</strong> ({a.jumlah}x) — Modal:{' '}
+                        {formatRupiah(a.modal)}
+                      </span>
+                      <span className="font-bold">{formatRupiah(a.harga_jual)}</span>
+                    </div>
+                  ))}
+                  <div className="pt-2 flex justify-between font-extrabold text-slate-900">
+                    <span>Total Jual / Modal Aksesoris</span>
+                    <span>
+                      {formatRupiah(totalJualAksesorisHarian)} /{' '}
+                      {formatRupiah(totalModalAksesorisHarian)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Pengeluaran Toko & Teknisi ({tanggalRekap})
+                </h3>
+                <form
+                  onSubmit={handleTambahPengeluaranHarian}
+                  className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+                >
+                  <select
+                    value={jenisPengeluaranHarian}
+                    onChange={(e) => setJenisPengeluaranHarian(e.target.value)}
+                    className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
+                  >
+                    <option value="pengeluaran_toko">Pengeluaran Toko</option>
+                    <option value="pengeluaran_teknisi">Pengeluaran Teknisi</option>
+                  </select>
+                  <input
+                    type="text"
+                    required
+                    value={ketPengeluaranHarian}
+                    onChange={(e) => setKetPengeluaranHarian(e.target.value)}
+                    placeholder="Keterangan (misal: tabungan)"
+                    className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={nominalPengeluaranHarian}
+                    onChange={(e) => setNominalPengeluaranHarian(e.target.value)}
+                    placeholder="Nominal (Rp)"
+                    className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="sm:col-span-3 bg-slate-900 hover:bg-slate-800 text-white font-semibold py-1.5 rounded-lg text-sm"
+                  >
+                    Simpan Pengeluaran Harian
+                  </button>
+                </form>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
+                  <div className="border border-slate-100 rounded-lg p-3">
+                    <p className="font-bold text-slate-800 mb-1.5">Pengeluaran Toko</p>
+                    {listPengeluaranTokoHarian.map((p) => (
+                      <div key={p.id} className="flex justify-between py-1">
+                        <span>{p.nama_atau_keterangan}</span>
+                        <span className="font-semibold">{formatRupiah(p.modal)}</span>
+                      </div>
+                    ))}
+                    <p className="font-extrabold text-slate-900 border-t border-slate-100 mt-1.5 pt-1.5 flex justify-between">
+                      <span>Total Toko</span>
+                      <span>{formatRupiah(totalPengeluaranTokoHarian)}</span>
+                    </p>
+                  </div>
+
+                  <div className="border border-slate-100 rounded-lg p-3">
+                    <p className="font-bold text-slate-800 mb-1.5">Pengeluaran Teknisi</p>
+                    {listPengeluaranTeknisiHarian.map((p) => (
+                      <div key={p.id} className="flex justify-between py-1">
+                        <span>{p.nama_atau_keterangan}</span>
+                        <span className="font-semibold">{formatRupiah(p.modal)}</span>
+                      </div>
+                    ))}
+                    <p className="font-extrabold text-slate-900 border-t border-slate-100 mt-1.5 pt-1.5 flex justify-between">
+                      <span>Total Teknisi</span>
+                      <span>{formatRupiah(totalPengeluaranTeknisiHarian)}</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         )}
