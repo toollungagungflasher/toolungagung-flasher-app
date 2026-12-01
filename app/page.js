@@ -677,11 +677,11 @@ export default function HomePage() {
       nilai: formatRupiah(totalLabaKotorHarian),
     },
     {
-      label: 'Hak Admin (5%)',
+      label: 'Admin (5%)',
       nilai: formatRupiah(totalAdmin5Harian),
     },
     {
-      label: 'Hak Teknisi (40%)',
+      label: 'Teknisi (40%)',
       nilai: formatRupiah(totalTeknisi40Harian),
     },
     {
@@ -717,79 +717,79 @@ export default function HomePage() {
     const canvas = document.createElement('canvas');
     canvas.width = 760;
 
-    const tinggiDaftar = daftarGabunganRekap.length * 42;
-    canvas.height = 350 + tinggiDaftar;
+    const tinggiBaris = 52;
+    const tinggiDaftar = daftarGabunganRekap.length * tinggiBaris;
+    canvas.height = 285 + tinggiDaftar;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Latar gelap ala kartu Vercel
     ctx.fillStyle = '#09090b';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Bingkai kartu gelap
     ctx.fillStyle = '#111113';
     ctx.strokeStyle = '#27272a';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(24, 24, canvas.width - 48, canvas.height - 48, 18);
+    ctx.roundRect(24, 24, canvas.width - 48, canvas.height - 48, 16);
     ctx.fill();
     ctx.stroke();
 
-    // Panel putih rounded di dalam kartu
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.roundRect(44, 44, canvas.width - 88, canvas.height - 88, 14);
+    ctx.roundRect(42, 42, canvas.width - 84, 74, 12);
     ctx.fill();
 
     ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 24px sans-serif';
-    ctx.fillText('TOOLUNGAGUNG FLASHER', 68, 92);
+    ctx.font = 'bold 21px sans-serif';
+    ctx.fillText('TOOLUNGAGUNG FLASHER', 62, 74);
 
     ctx.fillStyle = '#475569';
-    ctx.font = '14px sans-serif';
-    ctx.fillText(`Rekap Harian • Tanggal: ${tanggalRekap} • Status: Ready`, 68, 118);
+    ctx.font = '13px sans-serif';
+    ctx.fillText(`Rekap Harian • Tanggal: ${tanggalRekap} • Status: Ready`, 62, 98);
 
-    ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(68, 138);
-    ctx.lineTo(canvas.width - 68, 138);
-    ctx.stroke();
-
-    let y = 176;
+    let y = 128;
     daftarGabunganRekap.forEach((item) => {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(42, y, canvas.width - 84, 42, 10);
+      ctx.fill();
+
       const labelSingkat =
-        item.label.length > 35 ? `${item.label.slice(0, 35)}...` : item.label;
+        item.label.length > 36 ? `${item.label.slice(0, 36)}...` : item.label;
 
       ctx.fillStyle = '#1e293b';
-      ctx.font = '600 15px sans-serif';
-      ctx.fillText(labelSingkat, 68, y);
+      ctx.font = '600 14px sans-serif';
+      ctx.fillText(labelSingkat, 60, y + 26);
 
       ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 15px sans-serif';
+      ctx.font = 'bold 14px sans-serif';
       ctx.textAlign = 'right';
-      ctx.fillText(item.nilai, canvas.width - 68, y);
+      ctx.fillText(item.nilai, canvas.width - 60, y + 26);
       ctx.textAlign = 'left';
-      y += 42;
+
+      y += tinggiBaris;
     });
 
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#18181b';
+    ctx.strokeStyle = '#3f3f46';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(68, y + 8, canvas.width - 136, 102, 12);
+    ctx.roundRect(42, y + 4, canvas.width - 84, 96, 12);
     ctx.fill();
+    ctx.stroke();
 
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = 'bold 14px sans-serif';
+    ctx.fillStyle = '#d4d4d8';
+    ctx.font = 'bold 13px sans-serif';
     ctx.fillText(
       'TOTAL SETOR UANG TOKO (Toko 60% + Aksesoris - Keluar Toko)',
-      88,
-      y + 42
+      62,
+      y + 36
     );
 
     ctx.fillStyle = '#fbbf24';
-    ctx.font = 'bold 28px sans-serif';
-    ctx.fillText(formatRupiah(totalSetorUangToko), 88, y + 86);
+    ctx.font = 'bold 26px sans-serif';
+    ctx.fillText(formatRupiah(totalSetorUangToko), 62, y + 78);
 
     const dataUrl = canvas.toDataURL('image/png');
     setPreviewGambarUrl(dataUrl);
@@ -799,7 +799,7 @@ export default function HomePage() {
     link.download = `rekap-setor-toko-${tanggalRekap}.png`;
     link.click();
     tampilkanNotif(
-      `Gambar rekap harian (${tanggalRekap}) bergaya kartu gelap/terang berhasil dibuat & diunduh.`
+      `Gambar rekap harian (${tanggalRekap}) berhasil dibuat & diunduh.`
     );
   };
 
@@ -1221,13 +1221,13 @@ export default function HomePage() {
                 </p>
               </div>
               <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-                <p className="text-xs text-slate-500 font-medium">Hak Admin (5%)</p>
+                <p className="text-xs text-slate-500 font-medium">Admin (5%)</p>
                 <p className="text-xl font-extrabold text-amber-600 mt-1">
                   {formatRupiah(totalAdmin5Harian)}
                 </p>
               </div>
               <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-                <p className="text-xs text-slate-500 font-medium">Hak Teknisi (40%)</p>
+                <p className="text-xs text-slate-500 font-medium">Teknisi (40%)</p>
                 <p className="text-xl font-extrabold text-blue-600 mt-1">
                   {formatRupiah(totalTeknisi40Harian)}
                 </p>
@@ -1331,7 +1331,7 @@ export default function HomePage() {
                   {barisServisHarian.length === 0 && (
                     <tr>
                       <td colSpan="9" className="py-5 text-center text-slate-400">
-                        Belum ada servis berstatus &quot;Diambil&quot; pada tanggal {tanggalRekap}.
+                        Belum ada servis berstatus "Diambil" pada tanggal {tanggalRekap}.
                       </td>
                     </tr>
                   )}
