@@ -717,68 +717,79 @@ export default function HomePage() {
     const canvas = document.createElement('canvas');
     canvas.width = 760;
 
-    const tinggiDaftar = daftarGabunganRekap.length * 40;
-    canvas.height = 310 + tinggiDaftar;
+    const tinggiDaftar = daftarGabunganRekap.length * 42;
+    canvas.height = 350 + tinggiDaftar;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.fillStyle = '#0f172a';
+    // Latar gelap ala kartu Vercel
+    ctx.fillStyle = '#09090b';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+    // Bingkai kartu gelap
+    ctx.fillStyle = '#111113';
+    ctx.strokeStyle = '#27272a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(24, 24, canvas.width - 48, canvas.height - 48, 18);
+    ctx.fill();
+    ctx.stroke();
+
+    // Panel putih rounded di dalam kartu
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.roundRect(24, 24, canvas.width - 48, canvas.height - 48, 20);
+    ctx.roundRect(44, 44, canvas.width - 88, canvas.height - 88, 14);
     ctx.fill();
 
     ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 26px sans-serif';
-    ctx.fillText('TOOLUNGAGUNG FLASHER', 52, 76);
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText('TOOLUNGAGUNG FLASHER', 68, 92);
 
     ctx.fillStyle = '#475569';
-    ctx.font = '15px sans-serif';
-    ctx.fillText(`Rekapitulasi Keuangan Harian • Tanggal: ${tanggalRekap}`, 52, 104);
+    ctx.font = '14px sans-serif';
+    ctx.fillText(`Rekap Harian • Tanggal: ${tanggalRekap} • Status: Ready`, 68, 118);
 
-    ctx.strokeStyle = '#cbd5e1';
+    ctx.strokeStyle = '#e2e8f0';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(52, 126);
-    ctx.lineTo(canvas.width - 52, 126);
+    ctx.moveTo(68, 138);
+    ctx.lineTo(canvas.width - 68, 138);
     ctx.stroke();
 
-    let y = 164;
+    let y = 176;
     daftarGabunganRekap.forEach((item) => {
       const labelSingkat =
-        item.label.length > 36 ? `${item.label.slice(0, 36)}...` : item.label;
+        item.label.length > 35 ? `${item.label.slice(0, 35)}...` : item.label;
 
       ctx.fillStyle = '#1e293b';
-      ctx.font = '600 16px sans-serif';
-      ctx.fillText(labelSingkat, 52, y);
+      ctx.font = '600 15px sans-serif';
+      ctx.fillText(labelSingkat, 68, y);
 
       ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 16px sans-serif';
+      ctx.font = 'bold 15px sans-serif';
       ctx.textAlign = 'right';
-      ctx.fillText(item.nilai, canvas.width - 52, y);
+      ctx.fillText(item.nilai, canvas.width - 68, y);
       ctx.textAlign = 'left';
-      y += 40;
+      y += 42;
     });
 
     ctx.fillStyle = '#0f172a';
     ctx.beginPath();
-    ctx.roundRect(52, y + 10, canvas.width - 104, 106, 14);
+    ctx.roundRect(68, y + 8, canvas.width - 136, 102, 12);
     ctx.fill();
 
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = 'bold 15px sans-serif';
+    ctx.font = 'bold 14px sans-serif';
     ctx.fillText(
       'TOTAL SETOR UANG TOKO (Toko 60% + Aksesoris - Keluar Toko)',
-      74,
-      y + 46
+      88,
+      y + 42
     );
 
     ctx.fillStyle = '#fbbf24';
-    ctx.font = 'bold 30px sans-serif';
-    ctx.fillText(formatRupiah(totalSetorUangToko), 74, y + 92);
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillText(formatRupiah(totalSetorUangToko), 88, y + 86);
 
     const dataUrl = canvas.toDataURL('image/png');
     setPreviewGambarUrl(dataUrl);
@@ -788,7 +799,7 @@ export default function HomePage() {
     link.download = `rekap-setor-toko-${tanggalRekap}.png`;
     link.click();
     tampilkanNotif(
-      `Gambar rekap harian (${tanggalRekap}) berhasil dibuat dalam satu urutan & diunduh.`
+      `Gambar rekap harian (${tanggalRekap}) bergaya kartu gelap/terang berhasil dibuat & diunduh.`
     );
   };
 
@@ -1320,7 +1331,7 @@ export default function HomePage() {
                   {barisServisHarian.length === 0 && (
                     <tr>
                       <td colSpan="9" className="py-5 text-center text-slate-400">
-                        Belum ada servis berstatus "Diambil" pada tanggal {tanggalRekap}.
+                        Belum ada servis berstatus &quot;Diambil&quot; pada tanggal {tanggalRekap}.
                       </td>
                     </tr>
                   )}
