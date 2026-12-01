@@ -113,9 +113,7 @@ export default function HomePage() {
 
   // State Rekap Harian
   const [tanggalRekap, setTanggalRekap] = useState(getTanggalLokal());
-  const [adminPenerimaHarian, setAdminPenerimaHarian] = useState('');
-  const [adminPenyerahHarian, setAdminPenyerahHarian] = useState('');
-  const [namaTeknisiHarian, setNamaTeknisiHarian] = useState('');
+  const [previewGambarUrl, setPreviewGambarUrl] = useState('');
 
   // Form Aksesoris Harian
   const [namaAksesoris, setNamaAksesoris] = useState('');
@@ -273,7 +271,7 @@ export default function HomePage() {
       setProsesModalItem(item);
       setBiayaProsesInput(String(Number(item.biaya || 0)));
       setModalProsesInput(String(Number(item.modal || 0)));
-      setTeknisiProsesInput(item.teknisi || namaTeknisiHarian || '');
+      setTeknisiProsesInput(item.teknisi || '');
       return;
     }
 
@@ -677,6 +675,120 @@ export default function HomePage() {
   const totalSetorUangToko =
     totalToko60Harian + totalJualAksesorisHarian - totalPengeluaranTokoHarian;
 
+  const teksRekapWA = [
+    `*REKAPITULASI HARIAN - TOOLUNGAGUNG FLASHER*`,
+    `Tanggal: *${tanggalRekap}*`,
+    ``,
+    `*Ringkasan Servis Diambil (${barisServisHarian.length} Unit)*`,
+    `- Laba Kotor Servis: *${formatRupiah(totalLabaKotorHarian)}*`,
+    `- Hak Admin (5%): *${formatRupiah(totalAdmin5Harian)}*`,
+    `- Hak Teknisi (40%): *${formatRupiah(totalTeknisi40Harian)}*`,
+    `- Uang Toko (60%): *${formatRupiah(totalToko60Harian)}*`,
+    ``,
+    `*Aksesoris & Pengeluaran*`,
+    `- Total Penjualan Aksesoris: *${formatRupiah(totalJualAksesorisHarian)}*`,
+    `- Pengeluaran Toko: *${formatRupiah(totalPengeluaranTokoHarian)}*`,
+    `- Pengeluaran Teknisi: *${formatRupiah(totalPengeluaranTeknisiHarian)}*`,
+    ``,
+    `*TOTAL SETOR UANG TOKO:* *${formatRupiah(totalSetorUangToko)}*`,
+    `_(Toko 60% + Penjualan Aksesoris - Pengeluaran Toko)_`,
+  ].join('\n');
+
+  const buatGambarRekap = () => {
+    if (typeof document === 'undefined') return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 760;
+    canvas.height = 780;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(24, 24, canvas.width - 48, canvas.height - 48, 20);
+    ctx.fill();
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.fillText('TOOLUNGAGUNG FLASHER', 52, 76);
+
+    ctx.fillStyle = '#475569';
+    ctx.font = '15px sans-serif';
+    ctx.fillText(`Rekapitulasi Keuangan Harian • Tanggal: ${tanggalRekap}`, 52, 104);
+
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(52, 126);
+    ctx.lineTo(canvas.width - 52, 126);
+    ctx.stroke();
+
+    const rows = [
+      ['Unit Servis Diambil', `${barisServisHarian.length} Unit`],
+      ['Laba Kotor Servis', formatRupiah(totalLabaKotorHarian)],
+      ['Hak Admin (5%)', formatRupiah(totalAdmin5Harian)],
+      ['Hak Teknisi (40%)', formatRupiah(totalTeknisi40Harian)],
+      ['Uang Toko (60%)', formatRupiah(totalToko60Harian)],
+      ['Total Penjualan Aksesoris', formatRupiah(totalJualAksesorisHarian)],
+      ['Pengeluaran Toko', `-${formatRupiah(totalPengeluaranTokoHarian)}`],
+      ['Pengeluaran Teknisi', formatRupiah(totalPengeluaranTeknisiHarian)],
+    ];
+
+    let y = 172;
+    rows.forEach(([label, val]) => {
+      ctx.fillStyle = '#334155';
+      ctx.font = '600 18px sans-serif';
+      ctx.fillText(label, 52, y);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(val, canvas.width - 52, y);
+      ctx.textAlign = 'left';
+      y += 46;
+    });
+
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.roundRect(52, y + 8, canvas.width - 104, 110, 14);
+    ctx.fill();
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillText('TOTAL SETOR UANG TOKO (Toko 60% + Aksesoris - Keluar Toko)', 74, y + 44);
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.fillText(formatRupiah(totalSetorUangToko), 74, y + 90);
+
+    const dataUrl = canvas.toDataURL('image/png');
+    setPreviewGambarUrl(dataUrl);
+
+    const link = document.createElement('a');
+    link.href = dataUrl;
+    link.download = `rekap-setor-toko-${tanggalRekap}.png`;
+    link.click();
+    tampilkanNotif(`Gambar rekap harian (${tanggalRekap}) berhasil dibuat & diunduh.`);
+  };
+
+  const kirimRekapKeWA = () => {
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(teksRekapWA)}`,
+      '_blank'
+    );
+  };
+
+  const salinTeksRekapWA = async () => {
+    try {
+      await navigator.clipboard.writeText(teksRekapWA);
+      tampilkanNotif('Teks rekapitulasi harian disalin untuk ditempel ke grup WA.');
+    } catch {
+      tampilkanNotif('Silakan gunakan tombol Kirim Teks ke WA.');
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col">
       <header className="bg-slate-900 text-white px-4 py-3.5 shadow no-print">
@@ -1017,7 +1129,7 @@ export default function HomePage() {
                   Bagian Admin 5% dan Teknisi 40% dihitung langsung per unit agar siap diserahkan di hari yang sama.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <label className="text-xs font-semibold text-slate-600">Tanggal Rekap:</label>
                 <input
                   type="date"
@@ -1025,8 +1137,51 @@ export default function HomePage() {
                   onChange={(e) => setTanggalRekap(e.target.value)}
                   className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
                 />
+                <button
+                  type="button"
+                  onClick={buatGambarRekap}
+                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg"
+                >
+                  Unduh Foto Rekap (.PNG)
+                </button>
+                <button
+                  type="button"
+                  onClick={kirimRekapKeWA}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg"
+                >
+                  Kirim ke Grup WA
+                </button>
+                <button
+                  type="button"
+                  onClick={salinTeksRekapWA}
+                  className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3.5 py-2 rounded-lg"
+                >
+                  Salin Teks WA
+                </button>
               </div>
             </div>
+
+            {previewGambarUrl && (
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-slate-800">
+                    Pratinjau Gambar Rekap Setor Toko ({tanggalRekap}) — Siap dikirim ke Grup WA
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewGambarUrl('')}
+                    className="text-xs text-slate-500 hover:text-slate-800"
+                  >
+                    Sembunyikan
+                  </button>
+                </div>
+                <img
+                  src={previewGambarUrl}
+                  alt={`Rekap Setor Toko ${tanggalRekap}`}
+                  className="max-w-md w-full rounded-lg border border-slate-200"
+                />
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
@@ -1093,45 +1248,6 @@ export default function HomePage() {
               </table>
             </div>
 
-            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Admin Penerima (Default bila kosong)
-                </label>
-                <input
-                  type="text"
-                  value={adminPenerimaHarian}
-                  onChange={(e) => setAdminPenerimaHarian(e.target.value)}
-                  placeholder="Nama admin penerima"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Admin Penyerah
-                </label>
-                <input
-                  type="text"
-                  value={adminPenyerahHarian}
-                  onChange={(e) => setAdminPenyerahHarian(e.target.value)}
-                  placeholder="Nama admin penyerah"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Teknisi (Default bila kosong)
-                </label>
-                <input
-                  type="text"
-                  value={namaTeknisiHarian}
-                  onChange={(e) => setNamaTeknisiHarian(e.target.value)}
-                  placeholder="Nama teknisi"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
-                />
-              </div>
-            </div>
-
             <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
               <h3 className="text-sm font-bold text-slate-900 mb-3">
                 Rekapan Servis HP/Laptop Diambil ({tanggalRekap}) — {barisServisHarian.length} Unit
@@ -1147,8 +1263,7 @@ export default function HomePage() {
                     <th className="py-2 pr-3">5% Admin</th>
                     <th className="py-2 pr-3">Laba Bersih</th>
                     <th className="py-2 pr-3">Teknisi 40%</th>
-                    <th className="py-2 pr-3">Toko 60%</th>
-                    <th className="py-2">Admin / Teknisi</th>
+                    <th className="py-2">Toko 60%</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1178,20 +1293,15 @@ export default function HomePage() {
                       <td className="py-2.5 pr-3 font-semibold text-blue-700">
                         {formatRupiah(row.teknisi40)}
                       </td>
-                      <td className="py-2.5 pr-3 font-semibold text-emerald-700">
+                      <td className="py-2.5 font-semibold text-emerald-700">
                         {formatRupiah(row.toko60)}
-                      </td>
-                      <td className="py-2.5 text-slate-600">
-                        {row.admin_penerima || adminPenerimaHarian || '-'} /{' '}
-                        {adminPenyerahHarian || '-'} /{' '}
-                        {row.teknisi || namaTeknisiHarian || '-'}
                       </td>
                     </tr>
                   ))}
                   {barisServisHarian.length === 0 && (
                     <tr>
-                      <td colSpan="10" className="py-5 text-center text-slate-400">
-                        Belum ada servis berstatus "Diambil" pada tanggal {tanggalRekap}.
+                      <td colSpan="9" className="py-5 text-center text-slate-400">
+                        Belum ada servis berstatus &quot;Diambil&quot; pada tanggal {tanggalRekap}.
                       </td>
                     </tr>
                   )}
@@ -1212,7 +1322,7 @@ export default function HomePage() {
                       <td className="py-2.5 pr-3 text-blue-700">
                         {formatRupiah(totalTeknisi40Harian)}
                       </td>
-                      <td className="py-2.5 pr-3 text-emerald-700" colSpan="2">
+                      <td className="py-2.5 text-emerald-700">
                         {formatRupiah(totalToko60Harian)}
                       </td>
                     </tr>
