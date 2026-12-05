@@ -1548,7 +1548,7 @@ export default function HomePage() {
                 </span>
               </div>
 
-              <div className="overflow-x-auto pb-16">
+              <div className="overflow-x-auto pb-24">
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-slate-200 text-xs text-slate-500 uppercase">
@@ -1611,7 +1611,7 @@ export default function HomePage() {
                             )}
                           </td>
                           <td className="py-3 pr-3">
-                            <div className="relative">
+                            <div className="relative inline-block">
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1620,7 +1620,7 @@ export default function HomePage() {
                                     prev === item.id ? null : item.id
                                   );
                                 }}
-                                className="border border-slate-300 bg-white hover:bg-slate-50 rounded-md px-2.5 py-1 text-xs font-semibold text-slate-800 cursor-pointer flex items-center gap-1.5"
+                                className="border border-slate-300 bg-white hover:bg-slate-50 rounded-md px-2.5 py-1 text-xs font-semibold text-slate-800 cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
                               >
                                 <span>{statusAktif}</span>
                                 <span className="text-[10px] text-slate-500">▼</span>
@@ -1629,7 +1629,7 @@ export default function HomePage() {
                               {menuStatusTerbukaId === item.id && (
                                 <div
                                   onClick={(e) => e.stopPropagation()}
-                                  className="fixed z-50 mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-xl py-1"
+                                  className="absolute left-0 top-full z-50 mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-xl py-1"
                                 >
                                   {[
                                     'Konfirmasi',
@@ -1642,11 +1642,13 @@ export default function HomePage() {
                                     <button
                                       key={opsi}
                                       type="button"
-                                      onClick={async () => {
+                                      onMouseDown={(e) => e.stopPropagation()}
+                                      onClick={async (e) => {
+                                        e.stopPropagation();
                                         setMenuStatusTerbukaId(null);
                                         await handleUbahStatusServis(item, opsi);
                                       }}
-                                      className={`w-full text-left px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 ${
+                                      className={`w-full text-left px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 cursor-pointer ${
                                         opsi === 'Cancel'
                                           ? 'text-rose-700'
                                           : statusAktif === opsi
