@@ -153,7 +153,6 @@ export default function HomePage() {
       .single();
     const profilFinal = data || { nama_lengkap: 'Staff Toko', role: 'kasir' };
     setProfil(profilFinal);
-    setAdminPenerima((prev) => prev || profilFinal.nama_lengkap || '');
   };
 
   const muatSemuaData = async () => {
@@ -203,13 +202,12 @@ export default function HomePage() {
 
   const handleTambahServis = async (e) => {
     e.preventDefault();
-    if (!namaPelanggan || !noWaServis || !tipeHp || !keluhan) return;
+    if (!adminPenerima.trim() || !namaPelanggan || !noWaServis || !tipeHp || !keluhan) return;
     setSubmitting(true);
 
     const notaOtomatis =
       noNota.trim() || `TF-${Math.floor(100000 + Math.random() * 900000)}`;
-    const namaAdminFinal =
-      adminPenerima.trim() || profil?.nama_lengkap || user?.email || 'Admin';
+    const namaAdminFinal = adminPenerima.trim();
 
     const { data: servisBaru, error } = await supabase
       .from('servis')
@@ -244,6 +242,7 @@ export default function HomePage() {
       }
 
       setNoNota('');
+      setAdminPenerima('');
       setNamaPelanggan('');
       setNoWaServis('');
       setMemberTerpilih('');
@@ -617,8 +616,13 @@ export default function HomePage() {
     .filter((k) => k.jenis === 'Pengeluaran')
     .reduce((acc, k) => acc + Number(k.nominal || 0), 0);
   const saldoBersih = totalPemasukan - totalPengeluaran;
-  const servisMenungguKonfirmasi = daftarServis.filter(
-    (s) => s.status === 'Konfirmasi' || s.status === 'Proses'
+
+  const jumlahKonfirmasi = daftarServis.filter((s) => s.status === 'Konfirmasi').length;
+  const jumlahProses = daftarServis.filter((s) => s.status === 'Proses').length;
+  const jumlahSelesai = daftarServis.filter((s) => s.status === 'Selesai').length;
+  const jumlahDiambil = daftarServis.filter((s) => s.status === 'Diambil').length;
+  const jumlahCancel = daftarServis.filter(
+    (s) => s.status === 'Cancel' || s.status === 'Batal'
   ).length;
 
   const servisDiambilHariIni = daftarServis.filter(
@@ -859,35 +863,62 @@ export default function HomePage() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Kolom Statistik Status HP Masuk di Paling Atas */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <p className="text-xs text-slate-500 font-medium">Servis Aktif / Konfirmasi</p>
+            <p className="text-xs text-amber-700 font-semibold">Konfirmasi</p>
+            <p className="text-2xl font-extrabold text-amber-600 mt-1">
+              {jumlahKonfirmasi} Unit
+            </p>
+          </div>
+
+          <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+            <p className="text-xs text-blue-700 font-semibold">Proses</p>
             <p className="text-2xl font-extrabold text-blue-600 mt-1">
-              {servisMenungguKonfirmasi} Unit
+              {jumlahProses} Unit
             </p>
           </div>
 
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <p className="text-xs text-slate-500 font-medium">Total VIP Member</p>
-            <p className="text-2xl font-extrabold text-purple-600 mt-1">
-              {daftarMember.length} Member
-            </p>
-          </div>
-
-          <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <p className="text-xs text-slate-500 font-medium">Total Pemasukan</p>
+            <p className="text-xs text-emerald-700 font-semibold">Selesai</p>
             <p className="text-2xl font-extrabold text-emerald-600 mt-1">
-              {isPemilik ? formatRupiah(totalPemasukan) : 'Khusus Pemilik'}
+              {jumlahSelesai} Unit
             </p>
           </div>
 
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <p className="text-xs text-slate-500 font-medium">Saldo Bersih Toko</p>
-            <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              {isPemilik ? formatRupiah(saldoBersih) : 'Khusus Pemilik'}
+            <p className="text-xs text-purple-700 font-semibold">Diambil</p>
+            <p className="text-2xl font-extrabold text-purple-600 mt-1">
+              {jumlahDiambil} Unit
+            </p>
+          </div>
+
+          <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 col-span-2 sm:col-span-1">
+            <p className="text-xs text-rose-700 font-semibold">Cancel</p>
+            <p className="text-2xl font-extrabold text-rose-600 mt-1">
+              {jumlahCancel} Unit
             </p>
           </div>
         </div>
+
+        {/* Kolom Total Pemasukan & Saldo Bersih Toko (Hanya Akun Pemilik) */}
+        {isPemilik && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+              <p className="text-xs text-slate-500 font-medium">Total Pemasukan</p>
+              <p className="text-2xl font-extrabold text-emerald-600 mt-1">
+                {formatRupiah(totalPemasukan)}
+              </p>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+              <p className="text-xs text-slate-500 font-medium">Saldo Bersih Toko</p>
+              <p className="text-2xl font-extrabold text-slate-900 mt-1">
+                {formatRupiah(saldoBersih)}
+              </p>
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-wrap gap-2">
           <button
@@ -952,7 +983,7 @@ export default function HomePage() {
                   required
                   value={adminPenerima}
                   onChange={(e) => setAdminPenerima(e.target.value)}
-                  placeholder="Nama admin penerima unit"
+                  placeholder="Ketik nama admin..."
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
               </div>
@@ -1112,7 +1143,7 @@ export default function HomePage() {
                           <option value="Proses">Proses</option>
                           <option value="Selesai">Selesai</option>
                           <option value="Diambil">Diambil</option>
-                          <option value="Batal">Batal</option>
+                          <option value="Cancel">Cancel</option>
                         </select>
                       </td>
                       <td className="py-3">
