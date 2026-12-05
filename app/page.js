@@ -27,6 +27,13 @@ const formatWA = (no) => {
   return bersih;
 };
 
+const hanyaAngka = (nilai) => String(nilai || '').replace(/[^0-9]/g, '');
+
+const kapitalkanAwalKata = (teks) =>
+  String(teks || '').replace(/(^|\s|\/|-|\()([a-zA-ZÀ-ÿ])/g, (_match, prefix, huruf) =>
+    `${prefix}${huruf.toUpperCase()}`
+  );
+
 const getTanggalLokal = (isoOrDate = new Date()) => {
   const d = new Date(isoOrDate);
   const tahun = d.getFullYear();
@@ -51,6 +58,12 @@ const formatNamaBulan = (bulanStr) => {
     month: 'long',
     year: 'numeric',
   });
+};
+
+const formatSelisihBulanLalu = (selisih, jumlahBulanLalu) => {
+  const tanda = selisih > 0 ? `+${selisih}` : selisih < 0 ? `${selisih}` : '-/+0';
+  const isiKurung = jumlahBulanLalu > 0 ? String(jumlahBulanLalu) : ' ';
+  return `${tanda} dari bulan lalu (${isiKurung})`;
 };
 
 const normalisasiStatus = (status) => {
@@ -145,7 +158,7 @@ export default function HomePage() {
 
   const [prosesModalItem, setProsesModalItem] = useState(null);
   const [biayaProsesInput, setBiayaProsesInput] = useState('');
-  const [modalProsesInput, setModalProsesInput] = useState('0');
+  const [modalProsesInput, setModalProsesInput] = useState('');
   const [teknisiProsesInput, setTeknisiProsesInput] = useState('');
 
   const [daftarServis, setDaftarServis] = useState([]);
@@ -161,6 +174,11 @@ export default function HomePage() {
   const [tanggalFilterServis, setTanggalFilterServis] = useState(tanggalHariIni);
   const [tampilkanSemuaTanggal, setTampilkanSemuaTanggal] = useState(false);
 
+  const [statusAwalServis, setStatusAwalServis] = useState('Konfirmasi');
+  const [biayaAwalProses, setBiayaAwalProses] = useState('');
+  const [modalAwalProses, setModalAwalProses] = useState('');
+  const [teknisiAwalProses, setTeknisiAwalProses] = useState('');
+
   const [noNota, setNoNota] = useState('');
   const [adminPenerima, setAdminPenerima] = useState('');
   const [namaPelanggan, setNamaPelanggan] = useState('');
@@ -174,7 +192,7 @@ export default function HomePage() {
   const [noWaMember, setNoWaMember] = useState('');
 
   const [jenisKeuangan, setJenisKeuangan] = useState('Pemasukan');
-  const [kategoriKeuangan, setKategoriKeuangan] = useState('Penjualan Aksesoris / POS');
+  const [kategoriKeuangan, setKategoriKeuangan] = useState('Penjualan Aksesoris / Pos');
   const [keteranganKeuangan, setKeteranganKeuangan] = useState('');
   const [nominalKeuangan, setNominalKeuangan] = useState('');
 
@@ -182,7 +200,7 @@ export default function HomePage() {
   const [previewGambarUrl, setPreviewGambarUrl] = useState('');
 
   const [namaAksesoris, setNamaAksesoris] = useState('');
-  const [jmlAksesoris, setJmlAksesoris] = useState('1');
+  const [jmlAksesoris, setJmlAksesoris] = useState('');
   const [hargaJualAksesoris, setHargaJualAksesoris] = useState('');
   const [modalAksesoris, setModalAksesoris] = useState('');
 
@@ -267,7 +285,7 @@ export default function HomePage() {
     setMemberTerpilih(memberId);
     const ditemukan = daftarMember.find((m) => m.id === memberId);
     if (ditemukan) {
-      setNamaPelanggan(ditemukan.nama);
+      setNamaPelanggan(kapitalkanAwalKata(ditemukan.nama));
       setNoWaServis(ditemukan.no_wa);
     }
   };
@@ -279,28 +297,50 @@ export default function HomePage() {
 
     const notaOtomatis =
       noNota.trim() || `TF-${Math.floor(100000 + Math.random() * 900000)}`;
-    const namaAdminFinal = adminPenerima.trim();
+    const namaAdminFinal = kapitalkanAwalKata(adminPenerima.trim());
+    const namaPelangganFinal = kapitalkanAwalKata(namaPelanggan.trim());
+    const tipeHpFinal = kapitalkanAwalKata(tipeHp.trim());
+    const keluhanFinal = kapitalkanAwalKata(keluhan.trim());
+    const isLangsungProses = statusAwalServis === 'Proses';
+    const biayaAwalAngka = isLangsungProses ? Math.max(0, Number(biayaAwalProses || 0)) : 0;
+    const modalAwalAngka = isLangsungProses ? Math.max(0, Number(modalAwalProses || 0)) : 0;
+    const teknisiAwalFinal = isLangsungProses
+      ? kapitalkanAwalKata(teknisiAwalProses.trim()) || '-'
+      : null;
 
     const { data: servisBaru, error } = await supabase
       .from('servis')
       .insert([
         {
           no_nota: notaOtomatis,
-          nama_pelanggan: namaPelanggan.trim(),
+          nama_pelanggan: namaPelangganFinal,
           no_wa: noWaServis.trim(),
           member_id: memberTerpilih || null,
-          tipe_hp: tipeHp.trim(),
-          keluhan: keluhan.trim(),
+          tipe_hp: tipeHpFinal,
+          keluhan: keluhanFinal,
           admin_penerima: namaAdminFinal,
-          status: 'Konfirmasi',
-          biaya: 0,
-          modal: 0,
+          status: isLangsungProses ? 'Proses' : 'Konfirmasi',
+          biaya: biayaAwalAngka,
+          modal: modalAwalAngka,
+          teknisi: teknisiAwalFinal,
         },
       ])
       .select()
       .single();
 
     if (!error && servisBaru) {
+      if (isLangsungProses && biayaAwalAngka > 0) {
+        await supabase.from('keuangan').insert([
+          {
+            jenis: 'Pemasukan',
+            kategori: 'Servis HP',
+            keterangan: `Nota ${notaOtomatis} - ${tipeHpFinal} (${namaPelangganFinal})`,
+            nominal: biayaAwalAngka,
+            servis_id: servisBaru.id,
+          },
+        ]);
+      }
+
       if (memberTerpilih) {
         const m = daftarMember.find((item) => item.id === memberTerpilih);
         if (m) {
@@ -308,6 +348,9 @@ export default function HomePage() {
             .from('vip_members')
             .update({
               poin: Number(m.poin || 0) + 1,
+              ...(isLangsungProses && biayaAwalAngka > 0
+                ? { total_transaksi: Number(m.total_transaksi || 0) + biayaAwalAngka }
+                : {}),
             })
             .eq('id', m.id);
         }
@@ -320,10 +363,18 @@ export default function HomePage() {
       setMemberTerpilih('');
       setTipeHp('');
       setKeluhan('');
+      setStatusAwalServis('Konfirmasi');
+      setBiayaAwalProses('');
+      setModalAwalProses('');
+      setTeknisiAwalProses('');
       await muatSemuaData();
       setNotaDipilih(servisBaru);
       tampilkanNotif(
-        `Servis ${notaOtomatis} masuk dengan status "Konfirmasi". Isi biaya & modal saat lanjut ke "Proses".`
+        isLangsungProses
+          ? `Nota ${notaOtomatis} langsung berstatus "Proses" (Biaya: ${formatRupiah(
+              biayaAwalAngka
+            )}). Nota siap dicetak.`
+          : `Servis ${notaOtomatis} masuk dengan status "Konfirmasi".`
       );
     }
     setSubmitting(false);
@@ -332,9 +383,9 @@ export default function HomePage() {
   const handleUbahStatusServis = async (item, statusBaru) => {
     if (statusBaru === 'Proses') {
       setProsesModalItem(item);
-      setBiayaProsesInput(String(Number(item.biaya || 0)));
-      setModalProsesInput(String(Number(item.modal || 0)));
-      setTeknisiProsesInput(item.teknisi || '');
+      setBiayaProsesInput(item.biaya ? String(Number(item.biaya)) : '');
+      setModalProsesInput(item.modal ? String(Number(item.modal)) : '');
+      setTeknisiProsesInput(kapitalkanAwalKata(item.teknisi || ''));
       return;
     }
 
@@ -353,7 +404,7 @@ export default function HomePage() {
 
     const biayaDeal = Math.max(0, Number(biayaProsesInput || 0));
     const modalSparepart = Math.max(0, Number(modalProsesInput || 0));
-    const teknisiFinal = teknisiProsesInput.trim() || '-';
+    const teknisiFinal = kapitalkanAwalKata(teknisiProsesInput.trim()) || '-';
 
     const { error } = await supabase
       .from('servis')
@@ -415,7 +466,7 @@ export default function HomePage() {
   };
 
   const handleUpdateModalServis = async (item, modalBaru) => {
-    const nilaiModal = Math.max(0, Number(modalBaru || 0));
+    const nilaiModal = Math.max(0, Number(hanyaAngka(modalBaru) || 0));
     await supabase.from('servis').update({ modal: nilaiModal }).eq('id', item.id);
     await muatSemuaData();
     tampilkanNotif(`Modal nota ${item.no_nota} diperbarui ke ${formatRupiah(nilaiModal)}.`);
@@ -434,7 +485,7 @@ export default function HomePage() {
       {
         tanggal: tanggalRekap,
         bagian: 'aksesoris',
-        nama_atau_keterangan: namaAksesoris.trim(),
+        nama_atau_keterangan: kapitalkanAwalKata(namaAksesoris.trim()),
         jumlah: jml,
         harga_jual: hargaJual,
         modal: modalItem,
@@ -443,7 +494,7 @@ export default function HomePage() {
 
     if (!error) {
       setNamaAksesoris('');
-      setJmlAksesoris('1');
+      setJmlAksesoris('');
       setHargaJualAksesoris('');
       setModalAksesoris('');
       await muatSemuaData();
@@ -462,7 +513,7 @@ export default function HomePage() {
       {
         tanggal: tanggalRekap,
         bagian: jenisPengeluaranHarian,
-        nama_atau_keterangan: ketPengeluaranHarian.trim(),
+        nama_atau_keterangan: kapitalkanAwalKata(ketPengeluaranHarian.trim()),
         jumlah: 1,
         harga_jual: 0,
         modal: nominal,
@@ -492,16 +543,22 @@ export default function HomePage() {
     setWaModalItem(item);
     setTindakanWa('');
     setEstimasiWa('Hari ini pukul 18.00 / ± 2 jam setelah konfirmasi');
-    setBiayaNormalWa(String(biayaAwal));
-    setHargaVipWa(String(Math.round(biayaAwal * 0.9)));
-    setDpMinimalWa(String(Math.round(biayaAwal * 0.3)));
+    setBiayaNormalWa(biayaAwal > 0 ? String(biayaAwal) : '');
+    setHargaVipWa(biayaAwal > 0 ? String(Math.round(biayaAwal * 0.9)) : '');
+    setDpMinimalWa(biayaAwal > 0 ? String(Math.round(biayaAwal * 0.3)) : '');
     setRekBriWa(rekTersimpan);
-    setNamaPenerimaWa(namaTersimpan);
+    setNamaPenerimaWa(kapitalkanAwalKata(namaTersimpan));
   };
 
   const handleBiayaNormalBerubah = (nilai) => {
-    setBiayaNormalWa(nilai);
-    const angka = Number(nilai || 0);
+    const bersih = hanyaAngka(nilai);
+    setBiayaNormalWa(bersih);
+    if (!bersih) {
+      setHargaVipWa('');
+      setDpMinimalWa('');
+      return;
+    }
+    const angka = Number(bersih);
     setHargaVipWa(String(Math.round(angka * 0.9)));
     setDpMinimalWa(String(Math.round(angka * 0.3)));
   };
@@ -510,9 +567,13 @@ export default function HomePage() {
     e.preventDefault();
     if (!waModalItem) return;
 
+    const tindakanFinal = kapitalkanAwalKata(tindakanWa.trim());
+    const estimasiFinal = kapitalkanAwalKata(estimasiWa.trim());
+    const namaPenerimaFinal = kapitalkanAwalKata(namaPenerimaWa.trim());
+
     if (typeof window !== 'undefined') {
       localStorage.setItem('tfl_rek_bri', rekBriWa.trim());
-      localStorage.setItem('tfl_nama_penerima', namaPenerimaWa.trim());
+      localStorage.setItem('tfl_nama_penerima', namaPenerimaFinal);
     }
 
     const nomor = formatWA(waModalItem.no_wa);
@@ -520,7 +581,7 @@ export default function HomePage() {
     const hargaVipFmt = formatRupiah(hargaVipWa);
     const dpMinimalFmt = formatRupiah(dpMinimalWa);
     const briText = rekBriWa.trim() || '[Nomor Rekening BRI]';
-    const anText = namaPenerimaWa.trim() || '[Nama Pemilik]';
+    const anText = namaPenerimaFinal || '[Nama Pemilik]';
 
     const pesan = [
       `Halo Kak *${waModalItem.nama_pelanggan || 'Kakak'}*!`,
@@ -529,8 +590,8 @@ export default function HomePage() {
       ``,
       `*Hasil Pengecekan*`,
       `- Kendala: *${waModalItem.keluhan || '-'}*`,
-      `- Tindakan: *${tindakanWa.trim() || '-'}*`,
-      `- Estimasi Selesai: *${estimasiWa.trim() || '-'}*`,
+      `- Tindakan: *${tindakanFinal || '-'}*`,
+      `- Estimasi Selesai: *${estimasiFinal || '-'}*`,
       ``,
       `*Rincian Biaya*`,
       `- Biaya Normal: ~${biayaNormalFmt}~`,
@@ -567,7 +628,7 @@ export default function HomePage() {
     const { error } = await supabase.from('vip_members').insert([
       {
         kode_member: kodeOtomatis,
-        nama: namaMember.trim(),
+        nama: kapitalkanAwalKata(namaMember.trim()),
         no_wa: noWaMember.trim(),
         poin: 0,
         total_transaksi: 0,
@@ -593,8 +654,8 @@ export default function HomePage() {
     const { error } = await supabase.from('keuangan').insert([
       {
         jenis: jenisKeuangan,
-        kategori: kategoriKeuangan.trim() || 'Umum',
-        keterangan: keteranganKeuangan.trim(),
+        kategori: kapitalkanAwalKata(kategoriKeuangan.trim()) || 'Umum',
+        keterangan: kapitalkanAwalKata(keteranganKeuangan.trim()),
         nominal,
       },
     ]);
@@ -1004,37 +1065,30 @@ export default function HomePage() {
         )}
 
         <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-            <span>
-              Periode evaluasi <strong>Diambil & Cancel</strong>:{' '}
-              <strong>{formatNamaBulan(bulanPantau)}</strong>
-              {bulanPantau !== bulanBerjalan && (
-                <button
-                  type="button"
-                  onClick={() => setBulanPantau(bulanBerjalan)}
-                  className="ml-2 text-blue-600 font-semibold hover:underline"
-                >
-                  Kembali ke bulan ini
-                </button>
-              )}
-            </span>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="month"
-                value={bulanPantau}
-                onChange={(e) => setBulanPantau(e.target.value || bulanBerjalan)}
-                aria-label="Pilih bulan evaluasi Diambil dan Cancel"
-                className="border border-slate-300 bg-white rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-800"
-              />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {bulanPantau !== bulanBerjalan && (
               <button
                 type="button"
-                onClick={() => setBukaRiwayatBulanan((prev) => !prev)}
-                className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold px-3 py-1 rounded-lg text-xs"
+                onClick={() => setBulanPantau(bulanBerjalan)}
+                className="text-blue-600 text-xs font-semibold hover:underline"
               >
-                {bukaRiwayatBulanan ? 'Tutup Perbandingan Bulanan' : 'Bandingkan Antarbulan'}
+                Kembali ke bulan ini
               </button>
-            </div>
+            )}
+            <input
+              type="month"
+              value={bulanPantau}
+              onChange={(e) => setBulanPantau(e.target.value || bulanBerjalan)}
+              aria-label="Pilih bulan evaluasi Diambil dan Cancel"
+              className="border border-slate-300 bg-white rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-800"
+            />
+            <button
+              type="button"
+              onClick={() => setBukaRiwayatBulanan((prev) => !prev)}
+              className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold px-3 py-1 rounded-lg text-xs"
+            >
+              {bukaRiwayatBulanan ? 'Tutup Perbandingan Bulanan' : 'Bandingkan Antarbulan'}
+            </button>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -1068,8 +1122,7 @@ export default function HomePage() {
                 {jumlahDiambilBulanDipilih} Unit
               </p>
               <p className="text-[10px] text-slate-500 mt-0.5">
-                {selisihDiambil >= 0 ? `+${selisihDiambil}` : selisihDiambil} vs bulan lalu (
-                {jumlahDiambilBulanLalu})
+                {formatSelisihBulanLalu(selisihDiambil, jumlahDiambilBulanLalu)}
               </p>
             </div>
 
@@ -1087,8 +1140,7 @@ export default function HomePage() {
                 {jumlahCancelBulanDipilih} Unit
               </p>
               <p className="text-[10px] text-slate-500 mt-0.5">
-                {selisihCancel >= 0 ? `+${selisihCancel}` : selisihCancel} vs bulan lalu (
-                {jumlahCancelBulanLalu})
+                {formatSelisihBulanLalu(selisihCancel, jumlahCancelBulanLalu)}
               </p>
             </div>
           </div>
@@ -1217,8 +1269,69 @@ export default function HomePage() {
             >
               <h2 className="text-base font-bold text-slate-900">Input Servis HP Baru</h2>
               <p className="text-xs text-slate-500">
-                Status awal <strong>Konfirmasi</strong>. Biaya & modal diisi saat pelanggan deal dan status berubah ke <strong>Proses</strong>.
+                Pilih <strong>Konfirmasi</strong> jika perlu konfirmasi harga via WA, atau <strong>Proses</strong> jika pelanggan sudah deal di awal.
               </p>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Status Awal *
+                </label>
+                <select
+                  value={statusAwalServis}
+                  onChange={(e) => setStatusAwalServis(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold"
+                >
+                  <option value="Konfirmasi">Konfirmasi (Perlu konfirmasi harga)</option>
+                  <option value="Proses">Proses (Sudah deal di awal)</option>
+                </select>
+              </div>
+
+              {statusAwalServis === 'Proses' && (
+                <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200 space-y-2.5">
+                  <p className="text-[11px] font-bold text-blue-900">
+                    Detail Proses Langsung & Cetak Nota
+                  </p>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Biaya Servis Deal (Rp) *
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      required={statusAwalServis === 'Proses'}
+                      value={biayaAwalProses}
+                      onChange={(e) => setBiayaAwalProses(hanyaAngka(e.target.value))}
+                      placeholder="Contoh: 125000"
+                      className="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Modal Sparepart (Rp)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={modalAwalProses}
+                      onChange={(e) => setModalAwalProses(hanyaAngka(e.target.value))}
+                      placeholder="Kosongkan atau isi nominal modal"
+                      className="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Nama Teknisi
+                    </label>
+                    <input
+                      type="text"
+                      value={teknisiAwalProses}
+                      onChange={(e) => setTeknisiAwalProses(kapitalkanAwalKata(e.target.value))}
+                      placeholder="Nama teknisi"
+                      className="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -1228,7 +1341,7 @@ export default function HomePage() {
                   type="text"
                   required
                   value={adminPenerima}
-                  onChange={(e) => setAdminPenerima(e.target.value)}
+                  onChange={(e) => setAdminPenerima(kapitalkanAwalKata(e.target.value))}
                   placeholder="Ketik nama admin..."
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
@@ -1273,7 +1386,7 @@ export default function HomePage() {
                   type="text"
                   required
                   value={namaPelanggan}
-                  onChange={(e) => setNamaPelanggan(e.target.value)}
+                  onChange={(e) => setNamaPelanggan(kapitalkanAwalKata(e.target.value))}
                   placeholder="Budi Santoso"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
@@ -1285,9 +1398,10 @@ export default function HomePage() {
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   required
                   value={noWaServis}
-                  onChange={(e) => setNoWaServis(e.target.value)}
+                  onChange={(e) => setNoWaServis(hanyaAngka(e.target.value))}
                   placeholder="081234567890"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
@@ -1301,7 +1415,7 @@ export default function HomePage() {
                   type="text"
                   required
                   value={tipeHp}
-                  onChange={(e) => setTipeHp(e.target.value)}
+                  onChange={(e) => setTipeHp(kapitalkanAwalKata(e.target.value))}
                   placeholder="Redmi Note 12 / iPhone 11"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
@@ -1315,7 +1429,7 @@ export default function HomePage() {
                   rows="2"
                   required
                   value={keluhan}
-                  onChange={(e) => setKeluhan(e.target.value)}
+                  onChange={(e) => setKeluhan(kapitalkanAwalKata(e.target.value))}
                   placeholder="Lupa pola / mati total / ganti LCD"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
@@ -1326,7 +1440,11 @@ export default function HomePage() {
                 disabled={submitting}
                 className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg text-sm"
               >
-                {submitting ? 'Menyimpan...' : 'Simpan Transaksi Servis'}
+                {submitting
+                  ? 'Menyimpan...'
+                  : statusAwalServis === 'Proses'
+                  ? 'Simpan & Cetak Nota Proses'
+                  : 'Simpan Transaksi Servis'}
               </button>
             </form>
 
@@ -1670,10 +1788,11 @@ export default function HomePage() {
                       <td className="py-2.5 pr-3 font-semibold">{formatRupiah(row.biaya)}</td>
                       <td className="py-2.5 pr-3">
                         <input
-                          type="number"
-                          min="0"
-                          defaultValue={row.modal || 0}
+                          type="text"
+                          inputMode="numeric"
+                          defaultValue={row.modal ? String(row.modal) : ''}
                           onBlur={(e) => handleUpdateModalServis(row, e.target.value)}
+                          placeholder="0"
                           className="w-24 border border-slate-300 rounded px-2 py-1 text-xs"
                         />
                       </td>
@@ -1740,34 +1859,34 @@ export default function HomePage() {
                     type="text"
                     required
                     value={namaAksesoris}
-                    onChange={(e) => setNamaAksesoris(e.target.value)}
+                    onChange={(e) => setNamaAksesoris(kapitalkanAwalKata(e.target.value))}
                     placeholder="Nama aksesoris"
                     className="sm:col-span-2 border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
                   />
                   <input
-                    type="number"
-                    min="1"
+                    type="text"
+                    inputMode="numeric"
                     required
                     value={jmlAksesoris}
-                    onChange={(e) => setJmlAksesoris(e.target.value)}
+                    onChange={(e) => setJmlAksesoris(hanyaAngka(e.target.value))}
                     placeholder="Jml"
                     className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
                   />
                   <input
-                    type="number"
-                    min="0"
+                    type="text"
+                    inputMode="numeric"
                     required
                     value={hargaJualAksesoris}
-                    onChange={(e) => setHargaJualAksesoris(e.target.value)}
+                    onChange={(e) => setHargaJualAksesoris(hanyaAngka(e.target.value))}
                     placeholder="Harga jual"
                     className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
                   />
                   <input
-                    type="number"
-                    min="0"
+                    type="text"
+                    inputMode="numeric"
                     value={modalAksesoris}
-                    onChange={(e) => setModalAksesoris(e.target.value)}
-                    placeholder="Modal (0 jika tidak ada)"
+                    onChange={(e) => setModalAksesoris(hanyaAngka(e.target.value))}
+                    placeholder="Modal (opsional)"
                     className="sm:col-span-2 border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
                   />
                   <button
@@ -1819,16 +1938,16 @@ export default function HomePage() {
                     type="text"
                     required
                     value={ketPengeluaranHarian}
-                    onChange={(e) => setKetPengeluaranHarian(e.target.value)}
+                    onChange={(e) => setKetPengeluaranHarian(kapitalkanAwalKata(e.target.value))}
                     placeholder="Keterangan (misal: tabungan)"
                     className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
                   />
                   <input
-                    type="number"
-                    min="1"
+                    type="text"
+                    inputMode="numeric"
                     required
                     value={nominalPengeluaranHarian}
-                    onChange={(e) => setNominalPengeluaranHarian(e.target.value)}
+                    onChange={(e) => setNominalPengeluaranHarian(hanyaAngka(e.target.value))}
                     placeholder="Nominal (Rp)"
                     className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
                   />
@@ -1904,7 +2023,7 @@ export default function HomePage() {
                   type="text"
                   required
                   value={namaMember}
-                  onChange={(e) => setNamaMember(e.target.value)}
+                  onChange={(e) => setNamaMember(kapitalkanAwalKata(e.target.value))}
                   placeholder="Andi Wijaya"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
@@ -1916,9 +2035,10 @@ export default function HomePage() {
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   required
                   value={noWaMember}
-                  onChange={(e) => setNoWaMember(e.target.value)}
+                  onChange={(e) => setNoWaMember(hanyaAngka(e.target.value))}
                   placeholder="085712345678"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
@@ -2000,7 +2120,7 @@ export default function HomePage() {
                 <input
                   type="text"
                   value={kategoriKeuangan}
-                  onChange={(e) => setKategoriKeuangan(e.target.value)}
+                  onChange={(e) => setKategoriKeuangan(kapitalkanAwalKata(e.target.value))}
                   placeholder="Penjualan Aksesoris / Beli Sparepart / Listrik"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
@@ -2011,11 +2131,11 @@ export default function HomePage() {
                   Nominal (Rp) *
                 </label>
                 <input
-                  type="number"
-                  min="1"
+                  type="text"
+                  inputMode="numeric"
                   required
                   value={nominalKeuangan}
-                  onChange={(e) => setNominalKeuangan(e.target.value)}
+                  onChange={(e) => setNominalKeuangan(hanyaAngka(e.target.value))}
                   placeholder="50000"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
@@ -2028,7 +2148,7 @@ export default function HomePage() {
                 <input
                   type="text"
                   value={keteranganKeuangan}
-                  onChange={(e) => setKeteranganKeuangan(e.target.value)}
+                  onChange={(e) => setKeteranganKeuangan(kapitalkanAwalKata(e.target.value))}
                   placeholder="Catatan tambahan transaksi"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
@@ -2140,7 +2260,7 @@ export default function HomePage() {
 
             <div className="p-5 space-y-3.5 text-sm">
               <p className="text-xs text-slate-600 bg-blue-50 border border-blue-200 rounded-lg p-3">
-                Pelanggan sudah deal lanjut servis. Masukkan biaya servis yang disepakati, biaya modal sparepart (isi <strong>0</strong> jika tidak perlu modal), serta nama teknisi.
+                Pelanggan sudah deal lanjut servis. Masukkan biaya servis yang disepakati, biaya modal sparepart, serta nama teknisi.
               </p>
 
               <div>
@@ -2148,11 +2268,11 @@ export default function HomePage() {
                   Biaya Servis Deal (Rp) *
                 </label>
                 <input
-                  type="number"
-                  min="0"
+                  type="text"
+                  inputMode="numeric"
                   required
                   value={biayaProsesInput}
-                  onChange={(e) => setBiayaProsesInput(e.target.value)}
+                  onChange={(e) => setBiayaProsesInput(hanyaAngka(e.target.value))}
                   placeholder="125000"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
@@ -2163,12 +2283,11 @@ export default function HomePage() {
                   Biaya Modal Sparepart / Bahan (Rp)
                 </label>
                 <input
-                  type="number"
-                  min="0"
-                  required
+                  type="text"
+                  inputMode="numeric"
                   value={modalProsesInput}
-                  onChange={(e) => setModalProsesInput(e.target.value)}
-                  placeholder="0"
+                  onChange={(e) => setModalProsesInput(hanyaAngka(e.target.value))}
+                  placeholder="Kosongkan jika tidak ada modal"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
               </div>
@@ -2180,7 +2299,7 @@ export default function HomePage() {
                 <input
                   type="text"
                   value={teknisiProsesInput}
-                  onChange={(e) => setTeknisiProsesInput(e.target.value)}
+                  onChange={(e) => setTeknisiProsesInput(kapitalkanAwalKata(e.target.value))}
                   placeholder="Nama teknisi yang mengerjakan"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
@@ -2251,8 +2370,8 @@ export default function HomePage() {
                 <input
                   type="text"
                   value={tindakanWa}
-                  onChange={(e) => setTindakanWa(e.target.value)}
-                  placeholder="Misal: Penggantian IC / Ganti LCD"
+                  onChange={(e) => setTindakanWa(kapitalkanAwalKata(e.target.value))}
+                  placeholder="Misal: Penggantian Ic / Ganti Lcd"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
               </div>
@@ -2264,7 +2383,7 @@ export default function HomePage() {
                 <input
                   type="text"
                   value={estimasiWa}
-                  onChange={(e) => setEstimasiWa(e.target.value)}
+                  onChange={(e) => setEstimasiWa(kapitalkanAwalKata(e.target.value))}
                   placeholder="Misal: Hari ini pukul 18.00 / ± 2 jam setelah konfirmasi"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
@@ -2276,36 +2395,39 @@ export default function HomePage() {
                     Biaya Normal (Rp)
                   </label>
                   <input
-                    type="number"
-                    min="0"
+                    type="text"
+                    inputMode="numeric"
                     value={biayaNormalWa}
                     onChange={(e) => handleBiayaNormalBerubah(e.target.value)}
+                    placeholder="0"
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Harga VIP (-10%)
+                    Harga Vip (-10%)
                   </label>
                   <input
-                    type="number"
-                    min="0"
+                    type="text"
+                    inputMode="numeric"
                     value={hargaVipWa}
-                    onChange={(e) => setHargaVipWa(e.target.value)}
+                    onChange={(e) => setHargaVipWa(hanyaAngka(e.target.value))}
+                    placeholder="0"
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    DP Minimal (Rp)
+                    Dp Minimal (Rp)
                   </label>
                   <input
-                    type="number"
-                    min="0"
+                    type="text"
+                    inputMode="numeric"
                     value={dpMinimalWa}
-                    onChange={(e) => setDpMinimalWa(e.target.value)}
+                    onChange={(e) => setDpMinimalWa(hanyaAngka(e.target.value))}
+                    placeholder="0"
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                   />
                 </div>
@@ -2314,10 +2436,11 @@ export default function HomePage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-100">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    No. Rekening BRI
+                    No. Rekening Bri
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
                     value={rekBriWa}
                     onChange={(e) => setRekBriWa(e.target.value)}
                     placeholder="Contoh: 1234-01-000123-50-1"
@@ -2327,12 +2450,12 @@ export default function HomePage() {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Nama Pemilik Rekening / DANA
+                    Nama Pemilik Rekening / Dana
                   </label>
                   <input
                     type="text"
                     value={namaPenerimaWa}
-                    onChange={(e) => setNamaPenerimaWa(e.target.value)}
+                    onChange={(e) => setNamaPenerimaWa(kapitalkanAwalKata(e.target.value))}
                     placeholder="Nama a.n. penerima"
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                   />
@@ -2377,7 +2500,7 @@ export default function HomePage() {
               <div className="text-center border-b border-dashed border-slate-400 pb-3">
                 <p className="text-base font-extrabold tracking-wide">TOOLUNGAGUNG FLASHER</p>
                 <p className="text-[11px] text-slate-600">
-                  Spesialis Service HP, Flashing & Aksesoris
+                  Professional Care iPhone & Android
                 </p>
                 <p className="text-[11px] text-slate-500 mt-1">
                   Tanggal: {formatTanggal(notaDipilih.created_at)}
@@ -2409,6 +2532,12 @@ export default function HomePage() {
                   <span className="text-slate-600">Status</span>
                   <span className="font-bold">{notaDipilih.status}</span>
                 </div>
+                {notaDipilih.teknisi && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Teknisi</span>
+                    <span className="font-bold">{notaDipilih.teknisi}</span>
+                  </div>
+                )}
               </div>
 
               <div className="border-b border-dashed border-slate-400 pb-3 space-y-1">
