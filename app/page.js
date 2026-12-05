@@ -35,16 +35,40 @@ const getTanggalLokal = (isoOrDate = new Date()) => {
   return `${tahun}-${bulan}-${hari}`;
 };
 
+const getBulanLokal = (isoOrDate = new Date()) => getTanggalLokal(isoOrDate).slice(0, 7);
+
+const getBulanSebelumnya = (bulanStr) => {
+  const [tahun, bulan] = String(bulanStr || '').split('-').map(Number);
+  if (!tahun || !bulan) return '';
+  const d = new Date(tahun, bulan - 2, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
+const formatNamaBulan = (bulanStr) => {
+  const [tahun, bulan] = String(bulanStr || '').split('-').map(Number);
+  if (!tahun || !bulan) return bulanStr || '-';
+  return new Date(tahun, bulan - 1, 1).toLocaleDateString('id-ID', {
+    month: 'long',
+    year: 'numeric',
+  });
+};
+
+const normalisasiStatus = (status) => {
+  if (status === 'Batal') return 'Cancel';
+  return status || 'Konfirmasi';
+};
+
 const PRIORITAS_STATUS = {
   Konfirmasi: 1,
   Proses: 2,
   Selesai: 3,
   Diambil: 4,
-  Cancel: 5,
-  Batal: 5,
+  'Cancel Belum Diambil': 5,
+  Cancel: 6,
+  Batal: 6,
 };
 
-const getBobotStatus = (status) => PRIORITAS_STATUS[status] ?? 99;
+const getBobotStatus = (status) => PRIORITAS_STATUS[normalisasiStatus(status)] ?? 99;
 
 const bandingkanUrutanServis = (a, b) => {
   const selisihPrioritas = getBobotStatus(a.status) - getBobotStatus(b.status);
@@ -53,6 +77,26 @@ const bandingkanUrutanServis = (a, b) => {
   const waktuA = new Date(a.created_at || 0).getTime();
   const waktuB = new Date(b.created_at || 0).getTime();
   return waktuB - waktuA;
+};
+
+const getStyleDotStatus = (status) => {
+  const st = normalisasiStatus(status);
+  switch (st) {
+    case 'Konfirmasi':
+      return 'bg-amber-500 ring-4 ring-amber-200 animate-pulse';
+    case 'Proses':
+      return 'bg-blue-600 ring-4 ring-blue-200';
+    case 'Selesai':
+      return 'bg-emerald-500 ring-4 ring-emerald-200';
+    case 'Diambil':
+      return 'bg-purple-600 ring-4 ring-purple-200';
+    case 'Cancel Belum Diambil':
+      return 'bg-orange-500 ring-4 ring-orange-200';
+    case 'Cancel':
+      return 'bg-rose-600 ring-4 ring-rose-200';
+    default:
+      return 'bg-slate-400 ring-4 ring-slate-200';
+  }
 };
 
 const hitungBagiHasilServis = (biaya, modal) => {
@@ -110,6 +154,10 @@ export default function HomePage() {
   const [daftarRekapHarian, setDaftarRekapHarian] = useState([]);
 
   const tanggalHariIni = getTanggalLokal();
+  const bulanBerjalan = getBulanLokal();
+  const [bulanPantau, setBulanPantau] = useState(bulanBerjalan);
+  const [bukaRiwayatBulanan, setBukaRiwayatBulanan] = useState(false);
+
   const [tanggalFilterServis, setTanggalFilterServis] = useState(tanggalHariIni);
   const [tampilkanSemuaTanggal, setTampilkanSemuaTanggal] = useState(false);
 
@@ -641,25 +689,84 @@ export default function HomePage() {
     .reduce((acc, k) => acc + Number(k.nominal || 0), 0);
   const saldoBersih = totalPemasukan - totalPengeluaran;
 
-  const jumlahKonfirmasi = daftarServis.filter((s) => s.status === 'Konfirmasi').length;
-  const jumlahProses = daftarServis.filter((s) => s.status === 'Proses').length;
-  const jumlahSelesai = daftarServis.filter((s) => s.status === 'Selesai').length;
-  const jumlahDiambil = daftarServis.filter((s) => s.status === 'Diambil').length;
-  const jumlahCancel = daftarServis.filter(
-    (s) => s.status === 'Cancel' || s.status === 'Batal'
+  const jumlahKonfirmasi = daftarServis.filter(
+    (s) => normalisasiStatus(s.status) === 'Konfirmasi'
   ).length;
+  const jumlahProses = daftarServis.filter(
+    (s) => normalisasiStatus(s.status) === 'Proses'
+  ).length;
+  const jumlahSelesai = daftarServis.filter(
+    (s) => normalisasiStatus(s.status) === 'Selesai'
+  ).length;
+  const jumlahCancelBelumDiambil = daftarServis.filter(
+    (s) => normalisasiStatus(s.status) === 'Cancel Belum Diambil'
+  ).length;
+
+  const bulanLalu = getBulanSebelumnya(bulanPantau);
+
+  const jumlahDiambilBulanDipilih = daftarServis.filter(
+    (s) =>
+      normalisasiStatus(s.status) === 'Diambil' &&
+      getBulanLokal(s.created_at) === bulanPantau
+  ).length;
+  const jumlahCancelBulanDipilih = daftarServis.filter(
+    (s) =>
+      normalisasiStatus(s.status) === 'Cancel' &&
+      getBulanLokal(s.created_at) === bulanPantau
+  ).length;
+
+  const jumlahDiambilBulanLalu = daftarServis.filter(
+    (s) =>
+      normalisasiStatus(s.status) === 'Diambil' &&
+      getBulanLokal(s.created_at) === bulanLalu
+  ).length;
+  const jumlahCancelBulanLalu = daftarServis.filter(
+    (s) =>
+      normalisasiStatus(s.status) === 'Cancel' &&
+      getBulanLokal(s.created_at) === bulanLalu
+  ).length;
+
+  const selisihDiambil = jumlahDiambilBulanDipilih - jumlahDiambilBulanLalu;
+  const selisihCancel = jumlahCancelBulanDipilih - jumlahCancelBulanLalu;
+
+  const petaBulanan = {};
+  daftarServis.forEach((s) => {
+    const st = normalisasiStatus(s.status);
+    if (st !== 'Diambil' && st !== 'Cancel') return;
+    const bln = getBulanLokal(s.created_at);
+    if (!petaBulanan[bln]) {
+      petaBulanan[bln] = { bulan: bln, diambil: 0, cancel: 0 };
+    }
+    if (st === 'Diambil') petaBulanan[bln].diambil += 1;
+    if (st === 'Cancel') petaBulanan[bln].cancel += 1;
+  });
+
+  if (!petaBulanan[bulanBerjalan]) {
+    petaBulanan[bulanBerjalan] = { bulan: bulanBerjalan, diambil: 0, cancel: 0 };
+  }
+
+  const rekapPerBulan = Object.values(petaBulanan).sort((a, b) =>
+    b.bulan.localeCompare(a.bulan)
+  );
 
   const servisTersaring = daftarServis.filter((s) => {
     if (tampilkanSemuaTanggal) return true;
-    const isArsipSelesai = s.status === 'Diambil' || s.status === 'Cancel' || s.status === 'Batal';
-    if (!isArsipSelesai) return true;
+    const st = normalisasiStatus(s.status);
+    const isDiKonter =
+      st === 'Konfirmasi' ||
+      st === 'Proses' ||
+      st === 'Selesai' ||
+      st === 'Cancel Belum Diambil';
+    if (isDiKonter) return true;
     return getTanggalLokal(s.created_at) === tanggalFilterServis;
   });
 
   const daftarServisTerurut = [...servisTersaring].sort(bandingkanUrutanServis);
 
   const servisDiambilHariIni = daftarServis.filter(
-    (s) => s.status === 'Diambil' && getTanggalLokal(s.created_at) === tanggalRekap
+    (s) =>
+      normalisasiStatus(s.status) === 'Diambil' &&
+      getTanggalLokal(s.created_at) === tanggalRekap
   );
 
   const barisServisHarian = servisDiambilHariIni.map((item) => ({
@@ -896,46 +1003,149 @@ export default function HomePage() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-          <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <p className="text-xs text-amber-700 font-semibold">Konfirmasi</p>
-            <p className="text-2xl font-extrabold text-amber-600 mt-1">
-              {jumlahKonfirmasi} Unit
-            </p>
-            <p className="text-[11px] text-slate-400 mt-0.5">Kumulatif semua tanggal</p>
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <span>
+              Periode evaluasi <strong>Diambil & Cancel</strong>:{' '}
+              <strong>{formatNamaBulan(bulanPantau)}</strong>
+              {bulanPantau !== bulanBerjalan && (
+                <button
+                  type="button"
+                  onClick={() => setBulanPantau(bulanBerjalan)}
+                  className="ml-2 text-blue-600 font-semibold hover:underline"
+                >
+                  Kembali ke bulan ini
+                </button>
+              )}
+            </span>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="month"
+                value={bulanPantau}
+                onChange={(e) => setBulanPantau(e.target.value || bulanBerjalan)}
+                aria-label="Pilih bulan evaluasi Diambil dan Cancel"
+                className="border border-slate-300 bg-white rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-800"
+              />
+              <button
+                type="button"
+                onClick={() => setBukaRiwayatBulanan((prev) => !prev)}
+                className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold px-3 py-1 rounded-lg text-xs"
+              >
+                {bukaRiwayatBulanan ? 'Tutup Perbandingan Bulanan' : 'Bandingkan Antarbulan'}
+              </button>
+            </div>
           </div>
 
-          <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <p className="text-xs text-blue-700 font-semibold">Proses</p>
-            <p className="text-2xl font-extrabold text-blue-600 mt-1">
-              {jumlahProses} Unit
-            </p>
-            <p className="text-[11px] text-slate-400 mt-0.5">Kumulatif semua tanggal</p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200">
+              <p className="text-xs text-amber-700 font-semibold">Konfirmasi</p>
+              <p className="text-xl font-extrabold text-amber-600 mt-1">
+                {jumlahKonfirmasi} Unit
+              </p>
+              <p className="text-[10px] text-slate-400 mt-0.5">Di konter (kumulatif)</p>
+            </div>
+
+            <div className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200">
+              <p className="text-xs text-blue-700 font-semibold">Proses</p>
+              <p className="text-xl font-extrabold text-blue-600 mt-1">
+                {jumlahProses} Unit
+              </p>
+              <p className="text-[10px] text-slate-400 mt-0.5">Di konter (kumulatif)</p>
+            </div>
+
+            <div className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200">
+              <p className="text-xs text-emerald-700 font-semibold">Selesai</p>
+              <p className="text-xl font-extrabold text-emerald-600 mt-1">
+                {jumlahSelesai} Unit
+              </p>
+              <p className="text-[10px] text-slate-400 mt-0.5">Di konter (kumulatif)</p>
+            </div>
+
+            <div className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200">
+              <p className="text-xs text-purple-700 font-semibold">Diambil</p>
+              <p className="text-xl font-extrabold text-purple-600 mt-1">
+                {jumlahDiambilBulanDipilih} Unit
+              </p>
+              <p className="text-[10px] text-slate-500 mt-0.5">
+                {selisihDiambil >= 0 ? `+${selisihDiambil}` : selisihDiambil} vs bulan lalu (
+                {jumlahDiambilBulanLalu})
+              </p>
+            </div>
+
+            <div className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200">
+              <p className="text-xs text-orange-700 font-semibold">Cancel Belum Diambil</p>
+              <p className="text-xl font-extrabold text-orange-600 mt-1">
+                {jumlahCancelBelumDiambil} Unit
+              </p>
+              <p className="text-[10px] text-slate-400 mt-0.5">Di konter (kumulatif)</p>
+            </div>
+
+            <div className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200">
+              <p className="text-xs text-rose-700 font-semibold">Cancel</p>
+              <p className="text-xl font-extrabold text-rose-600 mt-1">
+                {jumlahCancelBulanDipilih} Unit
+              </p>
+              <p className="text-[10px] text-slate-500 mt-0.5">
+                {selisihCancel >= 0 ? `+${selisihCancel}` : selisihCancel} vs bulan lalu (
+                {jumlahCancelBulanLalu})
+              </p>
+            </div>
           </div>
 
-          <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <p className="text-xs text-emerald-700 font-semibold">Selesai</p>
-            <p className="text-2xl font-extrabold text-emerald-600 mt-1">
-              {jumlahSelesai} Unit
-            </p>
-            <p className="text-[11px] text-slate-400 mt-0.5">Kumulatif semua tanggal</p>
-          </div>
+          {bukaRiwayatBulanan && (
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+              <div className="flex items-center justify-between mb-2.5">
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
+                  Evaluasi & Perbandingan Bulanan (Diambil & Cancel)
+                </h3>
+                <span className="text-[11px] text-slate-400">
+                  Klik bulan untuk memuat angkanya ke kartu atas
+                </span>
+              </div>
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500 uppercase">
+                    <th className="py-2 pr-3">Bulan</th>
+                    <th className="py-2 pr-3">Diambil</th>
+                    <th className="py-2 pr-3">Cancel</th>
+                    <th className="py-2">% Cancel</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {rekapPerBulan.map((row) => {
+                    const totalSelesaiTransaksi = row.diambil + row.cancel;
+                    const persenCancel =
+                      totalSelesaiTransaksi > 0
+                        ? Math.round((row.cancel / totalSelesaiTransaksi) * 100)
+                        : 0;
+                    const sedangDipilih = row.bulan === bulanPantau;
 
-          <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <p className="text-xs text-purple-700 font-semibold">Diambil</p>
-            <p className="text-2xl font-extrabold text-purple-600 mt-1">
-              {jumlahDiambil} Unit
-            </p>
-            <p className="text-[11px] text-slate-400 mt-0.5">Kumulatif semua tanggal</p>
-          </div>
-
-          <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 col-span-2 sm:col-span-1">
-            <p className="text-xs text-rose-700 font-semibold">Cancel</p>
-            <p className="text-2xl font-extrabold text-rose-600 mt-1">
-              {jumlahCancel} Unit
-            </p>
-            <p className="text-[11px] text-slate-400 mt-0.5">Kumulatif semua tanggal</p>
-          </div>
+                    return (
+                      <tr
+                        key={row.bulan}
+                        onClick={() => setBulanPantau(row.bulan)}
+                        className={`cursor-pointer hover:bg-slate-50 ${
+                          sedangDipilih ? 'bg-blue-50/60 font-semibold' : ''
+                        }`}
+                      >
+                        <td className="py-2 pr-3 text-slate-900">
+                          {formatNamaBulan(row.bulan)} ({row.bulan})
+                        </td>
+                        <td className="py-2 pr-3 text-purple-700 font-bold">
+                          {row.diambil} Unit
+                        </td>
+                        <td className="py-2 pr-3 text-rose-700 font-bold">
+                          {row.cancel} Unit
+                        </td>
+                        <td className="py-2 text-slate-600">{persenCancel}%</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         {isPemilik && (
@@ -1127,7 +1337,7 @@ export default function HomePage() {
                     Daftar Servis HP ({daftarServisTerurut.length} Unit)
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Unit aktif (Konfirmasi, Proses, Selesai) tetap tampil walau hari berganti • Urutan: Konfirmasi → Proses → Selesai → Diambil → Cancel
+                    Unit di konter selalu tampil setiap hari • Urutan: Konfirmasi → Proses → Selesai → Diambil → Cancel Belum Diambil → Cancel
                   </p>
                 </div>
 
@@ -1141,7 +1351,7 @@ export default function HomePage() {
                         : 'bg-slate-100 text-slate-700'
                     }`}
                   >
-                    Aktif + Tgl Ini
+                    Di Konter + Tgl Ini
                   </button>
                   <button
                     type="button"
@@ -1165,6 +1375,34 @@ export default function HomePage() {
                 </div>
               </div>
 
+              <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 bg-slate-50 px-3 py-2 rounded-lg border border-slate-100">
+                <span className="font-semibold text-slate-700">Legenda Status:</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" />
+                  Konfirmasi
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block" />
+                  Proses
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
+                  Selesai
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-purple-600 inline-block" />
+                  Diambil
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-orange-500 inline-block" />
+                  Cancel Belum Diambil
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block" />
+                  Cancel
+                </span>
+              </div>
+
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
@@ -1177,76 +1415,91 @@ export default function HomePage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {daftarServisTerurut.map((item) => (
-                      <tr key={item.id}>
-                        <td className="py-3 pr-3">
-                          <p className="font-bold text-slate-900">{item.no_nota}</p>
-                          <p className="text-xs text-slate-600">{item.nama_pelanggan}</p>
-                          <p className="text-xs text-slate-400">
-                            Admin: {item.admin_penerima || '-'} • {item.no_wa}
-                          </p>
-                          <p className="text-[11px] text-slate-400">
-                            Masuk: {formatTanggal(item.created_at)}
-                          </p>
-                        </td>
-                        <td className="py-3 pr-3">
-                          <p className="font-semibold text-slate-800">{item.tipe_hp}</p>
-                          <p className="text-xs text-slate-500">{item.keluhan}</p>
-                          {item.teknisi && (
-                            <p className="text-[11px] text-blue-700 mt-0.5">
-                              Teknisi: {item.teknisi}
-                            </p>
-                          )}
-                        </td>
-                        <td className="py-3 pr-3 text-xs">
-                          {item.status === 'Konfirmasi' && Number(item.biaya || 0) === 0 ? (
-                            <span className="text-amber-700 font-semibold">
-                              Menunggu deal
-                            </span>
-                          ) : (
-                            <>
-                              <p className="font-bold text-slate-800">
-                                {formatRupiah(item.biaya)}
+                    {daftarServisTerurut.map((item) => {
+                      const statusAktif = normalisasiStatus(item.status);
+                      return (
+                        <tr key={item.id}>
+                          <td className="py-3 pr-3">
+                            <div className="flex items-start gap-3">
+                              <span
+                                title={statusAktif}
+                                className={`mt-1.5 w-3 h-3 rounded-full shrink-0 ${getStyleDotStatus(
+                                  statusAktif
+                                )}`}
+                              />
+                              <div>
+                                <p className="font-bold text-slate-900">{item.no_nota}</p>
+                                <p className="text-xs text-slate-600">{item.nama_pelanggan}</p>
+                                <p className="text-xs text-slate-400">
+                                  Admin: {item.admin_penerima || '-'} • {item.no_wa}
+                                </p>
+                                <p className="text-[11px] text-slate-400">
+                                  Masuk: {formatTanggal(item.created_at)}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3 pr-3">
+                            <p className="font-semibold text-slate-800">{item.tipe_hp}</p>
+                            <p className="text-xs text-slate-500">{item.keluhan}</p>
+                            {item.teknisi && (
+                              <p className="text-[11px] text-blue-700 mt-0.5">
+                                Teknisi: {item.teknisi}
                               </p>
-                              <p className="text-slate-500">
-                                Modal: {formatRupiah(item.modal)}
-                              </p>
-                            </>
-                          )}
-                        </td>
-                        <td className="py-3 pr-3">
-                          <select
-                            value={item.status === 'Batal' ? 'Cancel' : item.status}
-                            onChange={(e) => handleUbahStatusServis(item, e.target.value)}
-                            className="border border-slate-300 rounded-md px-2 py-1 text-xs font-semibold"
-                          >
-                            <option value="Konfirmasi">Konfirmasi</option>
-                            <option value="Proses">Proses</option>
-                            <option value="Selesai">Selesai</option>
-                            <option value="Diambil">Diambil</option>
-                            <option value="Cancel">Cancel</option>
-                          </select>
-                        </td>
-                        <td className="py-3">
-                          <div className="flex flex-wrap gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setNotaDipilih(item)}
-                              className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
+                            )}
+                          </td>
+                          <td className="py-3 pr-3 text-xs">
+                            {statusAktif === 'Konfirmasi' &&
+                            Number(item.biaya || 0) === 0 ? (
+                              <span className="text-amber-700 font-semibold">
+                                Menunggu deal
+                              </span>
+                            ) : (
+                              <>
+                                <p className="font-bold text-slate-800">
+                                  {formatRupiah(item.biaya)}
+                                </p>
+                                <p className="text-slate-500">
+                                  Modal: {formatRupiah(item.modal)}
+                                </p>
+                              </>
+                            )}
+                          </td>
+                          <td className="py-3 pr-3">
+                            <select
+                              value={statusAktif}
+                              onChange={(e) => handleUbahStatusServis(item, e.target.value)}
+                              className="border border-slate-300 rounded-md px-2 py-1 text-xs font-semibold"
                             >
-                              Nota
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => bukaModalKonfirmasiWA(item)}
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
-                            >
-                              WA
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                              <option value="Konfirmasi">Konfirmasi</option>
+                              <option value="Proses">Proses</option>
+                              <option value="Selesai">Selesai</option>
+                              <option value="Diambil">Diambil</option>
+                              <option value="Cancel Belum Diambil">Cancel Belum Diambil</option>
+                              <option value="Cancel">Cancel</option>
+                            </select>
+                          </td>
+                          <td className="py-3">
+                            <div className="flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setNotaDipilih(item)}
+                                className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
+                              >
+                                Nota
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => bukaModalKonfirmasiWA(item)}
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
+                              >
+                                WA
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                     {daftarServisTerurut.length === 0 && (
                       <tr>
                         <td colSpan="5" className="py-6 text-center text-slate-400">
