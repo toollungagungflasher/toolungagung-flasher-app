@@ -147,7 +147,6 @@ export default function HomePage() {
   const [menuAktif, setMenuAktif] = useState('servis');
   const [pesanSukses, setPesanSukses] = useState('');
   const [notaDipilih, setNotaDipilih] = useState(null);
-  const [menuStatusTerbukaId, setMenuStatusTerbukaId] = useState(null);
 
   const [waModalItem, setWaModalItem] = useState(null);
   const [tindakanWa, setTindakanWa] = useState('');
@@ -238,13 +237,6 @@ export default function HomePage() {
 
     return () => listener.subscription.unsubscribe();
   }, []);
-
-  useEffect(() => {
-    if (!menuStatusTerbukaId) return;
-    const tutupMenu = () => setMenuStatusTerbukaId(null);
-    window.addEventListener('click', tutupMenu);
-    return () => window.removeEventListener('click', tutupMenu);
-  }, [menuStatusTerbukaId]);
 
   const ambilProfil = async (userId) => {
     const { data } = await supabase
@@ -1548,7 +1540,7 @@ export default function HomePage() {
                 </span>
               </div>
 
-              <div className="overflow-x-auto pb-24">
+              <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-slate-200 text-xs text-slate-500 uppercase">
@@ -1611,57 +1603,18 @@ export default function HomePage() {
                             )}
                           </td>
                           <td className="py-3 pr-3">
-                            <div className="relative inline-block">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setMenuStatusTerbukaId((prev) =>
-                                    prev === item.id ? null : item.id
-                                  );
-                                }}
-                                className="border border-slate-300 bg-white hover:bg-slate-50 rounded-md px-2.5 py-1 text-xs font-semibold text-slate-800 cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
-                              >
-                                <span>{statusAktif}</span>
-                                <span className="text-[10px] text-slate-500">▼</span>
-                              </button>
-
-                              {menuStatusTerbukaId === item.id && (
-                                <div
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="absolute left-0 top-full z-50 mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-xl py-1"
-                                >
-                                  {[
-                                    'Konfirmasi',
-                                    'Proses',
-                                    'Selesai',
-                                    'Diambil',
-                                    'Cancel Belum Diambil',
-                                    'Cancel',
-                                  ].map((opsi) => (
-                                    <button
-                                      key={opsi}
-                                      type="button"
-                                      onMouseDown={(e) => e.stopPropagation()}
-                                      onClick={async (e) => {
-                                        e.stopPropagation();
-                                        setMenuStatusTerbukaId(null);
-                                        await handleUbahStatusServis(item, opsi);
-                                      }}
-                                      className={`w-full text-left px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 cursor-pointer ${
-                                        opsi === 'Cancel'
-                                          ? 'text-rose-700'
-                                          : statusAktif === opsi
-                                          ? 'bg-blue-50 text-blue-700'
-                                          : 'text-slate-700'
-                                      }`}
-                                    >
-                                      {opsi}
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
+                            <select
+                              value={statusAktif}
+                              onChange={(e) => handleUbahStatusServis(item, e.target.value)}
+                              className="border border-slate-300 bg-white rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-800 cursor-pointer"
+                            >
+                              <option value="Konfirmasi">Konfirmasi</option>
+                              <option value="Proses">Proses</option>
+                              <option value="Selesai">Selesai</option>
+                              <option value="Diambil">Diambil</option>
+                              <option value="Cancel Belum Diambil">Cancel Belum Diambil</option>
+                              <option value="Cancel">Cancel</option>
+                            </select>
                           </td>
                           <td className="py-3">
                             <div className="flex flex-wrap gap-1.5">
