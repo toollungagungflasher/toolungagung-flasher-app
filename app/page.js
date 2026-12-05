@@ -109,6 +109,9 @@ export default function HomePage() {
   const [daftarKeuangan, setDaftarKeuangan] = useState([]);
   const [daftarRekapHarian, setDaftarRekapHarian] = useState([]);
 
+  const tanggalHariIni = getTanggalLokal();
+  const [tanggalMasukServis, setTanggalMasukServis] = useState(tanggalHariIni);
+
   const [noNota, setNoNota] = useState('');
   const [adminPenerima, setAdminPenerima] = useState('');
   const [namaPelanggan, setNamaPelanggan] = useState('');
@@ -126,7 +129,7 @@ export default function HomePage() {
   const [keteranganKeuangan, setKeteranganKeuangan] = useState('');
   const [nominalKeuangan, setNominalKeuangan] = useState('');
 
-  const [tanggalRekap, setTanggalRekap] = useState(getTanggalLokal());
+  const [tanggalRekap, setTanggalRekap] = useState(tanggalHariIni);
   const [previewGambarUrl, setPreviewGambarUrl] = useState('');
 
   const [namaAksesoris, setNamaAksesoris] = useState('');
@@ -268,6 +271,7 @@ export default function HomePage() {
       setMemberTerpilih('');
       setTipeHp('');
       setKeluhan('');
+      setTanggalMasukServis(getTanggalLokal(servisBaru.created_at || new Date()));
       await muatSemuaData();
       setNotaDipilih(servisBaru);
       tampilkanNotif(
@@ -637,13 +641,18 @@ export default function HomePage() {
     .reduce((acc, k) => acc + Number(k.nominal || 0), 0);
   const saldoBersih = totalPemasukan - totalPengeluaran;
 
-  const daftarServisTerurut = [...daftarServis].sort(bandingkanUrutanServis);
+  const servisTanggalMasuk = daftarServis.filter(
+    (s) => getTanggalLokal(s.created_at) === tanggalMasukServis
+  );
+  const daftarServisTerurut = [...servisTanggalMasuk].sort(bandingkanUrutanServis);
 
-  const jumlahKonfirmasi = daftarServis.filter((s) => s.status === 'Konfirmasi').length;
-  const jumlahProses = daftarServis.filter((s) => s.status === 'Proses').length;
-  const jumlahSelesai = daftarServis.filter((s) => s.status === 'Selesai').length;
-  const jumlahDiambil = daftarServis.filter((s) => s.status === 'Diambil').length;
-  const jumlahCancel = daftarServis.filter(
+  const jumlahKonfirmasi = servisTanggalMasuk.filter(
+    (s) => s.status === 'Konfirmasi'
+  ).length;
+  const jumlahProses = servisTanggalMasuk.filter((s) => s.status === 'Proses').length;
+  const jumlahSelesai = servisTanggalMasuk.filter((s) => s.status === 'Selesai').length;
+  const jumlahDiambil = servisTanggalMasuk.filter((s) => s.status === 'Diambil').length;
+  const jumlahCancel = servisTanggalMasuk.filter(
     (s) => s.status === 'Cancel' || s.status === 'Batal'
   ).length;
 
@@ -891,6 +900,7 @@ export default function HomePage() {
             <p className="text-2xl font-extrabold text-amber-600 mt-1">
               {jumlahKonfirmasi} Unit
             </p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Tgl {tanggalMasukServis}</p>
           </div>
 
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
@@ -898,6 +908,7 @@ export default function HomePage() {
             <p className="text-2xl font-extrabold text-blue-600 mt-1">
               {jumlahProses} Unit
             </p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Tgl {tanggalMasukServis}</p>
           </div>
 
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
@@ -905,6 +916,7 @@ export default function HomePage() {
             <p className="text-2xl font-extrabold text-emerald-600 mt-1">
               {jumlahSelesai} Unit
             </p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Tgl {tanggalMasukServis}</p>
           </div>
 
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
@@ -912,6 +924,7 @@ export default function HomePage() {
             <p className="text-2xl font-extrabold text-purple-600 mt-1">
               {jumlahDiambil} Unit
             </p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Tgl {tanggalMasukServis}</p>
           </div>
 
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 col-span-2 sm:col-span-1">
@@ -919,6 +932,7 @@ export default function HomePage() {
             <p className="text-2xl font-extrabold text-rose-600 mt-1">
               {jumlahCancel} Unit
             </p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Tgl {tanggalMasukServis}</p>
           </div>
         </div>
 
@@ -1104,102 +1118,128 @@ export default function HomePage() {
               </button>
             </form>
 
-            <div className="lg:col-span-2 bg-white p-5 rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <h2 className="text-base font-bold text-slate-900">
-                  Daftar Servis HP ({daftarServisTerurut.length})
-                </h2>
-                <span className="text-[11px] text-slate-500">
-                  Urutan: Konfirmasi → Proses → Selesai → Diambil → Cancel
-                </span>
-              </div>
-              <table className="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 text-xs text-slate-500 uppercase">
-                    <th className="py-2.5 pr-3">Nota, Admin & Pelanggan</th>
-                    <th className="py-2.5 pr-3">HP & Keluhan</th>
-                    <th className="py-2.5 pr-3">Biaya & Modal</th>
-                    <th className="py-2.5 pr-3">Status</th>
-                    <th className="py-2.5">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {daftarServisTerurut.map((item) => (
-                    <tr key={item.id}>
-                      <td className="py-3 pr-3">
-                        <p className="font-bold text-slate-900">{item.no_nota}</p>
-                        <p className="text-xs text-slate-600">{item.nama_pelanggan}</p>
-                        <p className="text-xs text-slate-400">
-                          Admin: {item.admin_penerima || '-'} • {item.no_wa}
-                        </p>
-                      </td>
-                      <td className="py-3 pr-3">
-                        <p className="font-semibold text-slate-800">{item.tipe_hp}</p>
-                        <p className="text-xs text-slate-500">{item.keluhan}</p>
-                        {item.teknisi && (
-                          <p className="text-[11px] text-blue-700 mt-0.5">
-                            Teknisi: {item.teknisi}
-                          </p>
-                        )}
-                      </td>
-                      <td className="py-3 pr-3 text-xs">
-                        {item.status === 'Konfirmasi' && Number(item.biaya || 0) === 0 ? (
-                          <span className="text-amber-700 font-semibold">
-                            Menunggu deal
-                          </span>
-                        ) : (
-                          <>
-                            <p className="font-bold text-slate-800">
-                              {formatRupiah(item.biaya)}
-                            </p>
-                            <p className="text-slate-500">
-                              Modal: {formatRupiah(item.modal)}
-                            </p>
-                          </>
-                        )}
-                      </td>
-                      <td className="py-3 pr-3">
-                        <select
-                          value={item.status === 'Batal' ? 'Cancel' : item.status}
-                          onChange={(e) => handleUbahStatusServis(item, e.target.value)}
-                          className="border border-slate-300 rounded-md px-2 py-1 text-xs font-semibold"
-                        >
-                          <option value="Konfirmasi">Konfirmasi</option>
-                          <option value="Proses">Proses</option>
-                          <option value="Selesai">Selesai</option>
-                          <option value="Diambil">Diambil</option>
-                          <option value="Cancel">Cancel</option>
-                        </select>
-                      </td>
-                      <td className="py-3">
-                        <div className="flex flex-wrap gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setNotaDipilih(item)}
-                            className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
-                          >
-                            Nota
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => bukaModalKonfirmasiWA(item)}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
-                          >
-                            WA
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                  {daftarServisTerurut.length === 0 && (
-                    <tr>
-                      <td colSpan="5" className="py-6 text-center text-slate-400">
-                        Belum ada data servis HP.
-                      </td>
-                    </tr>
+            <div className="lg:col-span-2 bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Daftar Servis HP ({daftarServisTerurut.length} Unit • Tgl {tanggalMasukServis})
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Otomatis sesuai tanggal masuk saat di-<em>refresh</em> • Prioritas: Konfirmasi → Proses → Selesai → Diambil → Cancel
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-semibold text-slate-600">
+                    Tanggal Masuk:
+                  </label>
+                  <input
+                    type="date"
+                    value={tanggalMasukServis}
+                    onChange={(e) => setTanggalMasukServis(e.target.value)}
+                    className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+                  />
+                  {tanggalMasukServis !== tanggalHariIni && (
+                    <button
+                      type="button"
+                      onClick={() => setTanggalMasukServis(tanggalHariIni)}
+                      className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
+                    >
+                      Hari Ini
+                    </button>
                   )}
-                </tbody>
-              </table>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs text-slate-500 uppercase">
+                      <th className="py-2.5 pr-3">Nota, Admin & Pelanggan</th>
+                      <th className="py-2.5 pr-3">HP & Keluhan</th>
+                      <th className="py-2.5 pr-3">Biaya & Modal</th>
+                      <th className="py-2.5 pr-3">Status</th>
+                      <th className="py-2.5">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {daftarServisTerurut.map((item) => (
+                      <tr key={item.id}>
+                        <td className="py-3 pr-3">
+                          <p className="font-bold text-slate-900">{item.no_nota}</p>
+                          <p className="text-xs text-slate-600">{item.nama_pelanggan}</p>
+                          <p className="text-xs text-slate-400">
+                            Admin: {item.admin_penerima || '-'} • {item.no_wa}
+                          </p>
+                        </td>
+                        <td className="py-3 pr-3">
+                          <p className="font-semibold text-slate-800">{item.tipe_hp}</p>
+                          <p className="text-xs text-slate-500">{item.keluhan}</p>
+                          {item.teknisi && (
+                            <p className="text-[11px] text-blue-700 mt-0.5">
+                              Teknisi: {item.teknisi}
+                            </p>
+                          )}
+                        </td>
+                        <td className="py-3 pr-3 text-xs">
+                          {item.status === 'Konfirmasi' && Number(item.biaya || 0) === 0 ? (
+                            <span className="text-amber-700 font-semibold">
+                              Menunggu deal
+                            </span>
+                          ) : (
+                            <>
+                              <p className="font-bold text-slate-800">
+                                {formatRupiah(item.biaya)}
+                              </p>
+                              <p className="text-slate-500">
+                                Modal: {formatRupiah(item.modal)}
+                              </p>
+                            </>
+                          )}
+                        </td>
+                        <td className="py-3 pr-3">
+                          <select
+                            value={item.status === 'Batal' ? 'Cancel' : item.status}
+                            onChange={(e) => handleUbahStatusServis(item, e.target.value)}
+                            className="border border-slate-300 rounded-md px-2 py-1 text-xs font-semibold"
+                          >
+                            <option value="Konfirmasi">Konfirmasi</option>
+                            <option value="Proses">Proses</option>
+                            <option value="Selesai">Selesai</option>
+                            <option value="Diambil">Diambil</option>
+                            <option value="Cancel">Cancel</option>
+                          </select>
+                        </td>
+                        <td className="py-3">
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setNotaDipilih(item)}
+                              className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
+                            >
+                              Nota
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => bukaModalKonfirmasiWA(item)}
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
+                            >
+                              WA
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                    {daftarServisTerurut.length === 0 && (
+                      <tr>
+                        <td colSpan="5" className="py-6 text-center text-slate-400">
+                          Belum ada unit servis masuk pada tanggal {tanggalMasukServis}.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
