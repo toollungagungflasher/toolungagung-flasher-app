@@ -67,8 +67,11 @@ const formatSelisihBulanLalu = (selisih, jumlahBulanLalu) => {
 };
 
 const normalisasiStatus = (status) => {
-  if (status === 'Batal') return 'Cancel';
-  return status || 'Konfirmasi';
+  const bersih = String(status || '').trim();
+  if (!bersih || bersih === 'Batal') return 'Cancel';
+  if (bersih.toLowerCase() === 'cancel') return 'Cancel';
+  if (bersih.toLowerCase() === 'cancel belum diambil') return 'Cancel Belum Diambil';
+  return bersih;
 };
 
 const PRIORITAS_STATUS = {
@@ -381,7 +384,9 @@ export default function HomePage() {
   };
 
   const handleUbahStatusServis = async (item, statusBaru) => {
-    if (statusBaru === 'Proses') {
+    const statusBersih = normalisasiStatus(statusBaru);
+
+    if (statusBersih === 'Proses') {
       setProsesModalItem(item);
       setBiayaProsesInput(item.biaya ? String(Number(item.biaya)) : '');
       setModalProsesInput(item.modal ? String(Number(item.modal)) : '');
@@ -389,12 +394,26 @@ export default function HomePage() {
       return;
     }
 
-    await supabase.from('servis').update({ status: statusBaru }).eq('id', item.id);
-    await muatSemuaData();
-    if (notaDipilih?.id === item.id) {
-      setNotaDipilih({ ...item, status: statusBaru });
+    const { error } = await supabase
+      .from('servis')
+      .update({ status: statusBersih })
+      .eq('id', item.id);
+
+    if (error) {
+      tampilkanNotif(`Gagal mengubah status ke "${statusBersih}": ${error.message}`);
+      return;
     }
-    tampilkanNotif(`Status nota ${item.no_nota} diubah menjadi "${statusBaru}".`);
+
+    setDaftarServis((prev) =>
+      prev.map((row) => (row.id === item.id ? { ...row, status: statusBersih } : row))
+    );
+
+    if (notaDipilih?.id === item.id) {
+      setNotaDipilih({ ...item, status: statusBersih });
+    }
+
+    await muatSemuaData();
+    tampilkanNotif(`Status nota ${item.no_nota} diubah menjadi "${statusBersih}".`);
   };
 
   const handleSimpanKonfirmasiProses = async (e) => {
@@ -1521,7 +1540,7 @@ export default function HomePage() {
                 </span>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto pb-10">
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-slate-200 text-xs text-slate-500 uppercase">
@@ -1586,8 +1605,9 @@ export default function HomePage() {
                           <td className="py-3 pr-3">
                             <select
                               value={statusAktif}
+                              onClick={(e) => e.stopPropagation()}
                               onChange={(e) => handleUbahStatusServis(item, e.target.value)}
-                              className="border border-slate-300 rounded-md px-2 py-1 text-xs font-semibold"
+                              className="relative z-10 border border-slate-300 bg-white rounded-md px-2 py-1 text-xs font-semibold cursor-pointer"
                             >
                               <option value="Konfirmasi">Konfirmasi</option>
                               <option value="Proses">Proses</option>
