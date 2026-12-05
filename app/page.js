@@ -110,7 +110,8 @@ export default function HomePage() {
   const [daftarRekapHarian, setDaftarRekapHarian] = useState([]);
 
   const tanggalHariIni = getTanggalLokal();
-  const [tanggalMasukServis, setTanggalMasukServis] = useState(tanggalHariIni);
+  const [tanggalFilterServis, setTanggalFilterServis] = useState(tanggalHariIni);
+  const [tampilkanSemuaTanggal, setTampilkanSemuaTanggal] = useState(false);
 
   const [noNota, setNoNota] = useState('');
   const [adminPenerima, setAdminPenerima] = useState('');
@@ -271,7 +272,6 @@ export default function HomePage() {
       setMemberTerpilih('');
       setTipeHp('');
       setKeluhan('');
-      setTanggalMasukServis(getTanggalLokal(servisBaru.created_at || new Date()));
       await muatSemuaData();
       setNotaDipilih(servisBaru);
       tampilkanNotif(
@@ -641,20 +641,22 @@ export default function HomePage() {
     .reduce((acc, k) => acc + Number(k.nominal || 0), 0);
   const saldoBersih = totalPemasukan - totalPengeluaran;
 
-  const servisTanggalMasuk = daftarServis.filter(
-    (s) => getTanggalLokal(s.created_at) === tanggalMasukServis
-  );
-  const daftarServisTerurut = [...servisTanggalMasuk].sort(bandingkanUrutanServis);
-
-  const jumlahKonfirmasi = servisTanggalMasuk.filter(
-    (s) => s.status === 'Konfirmasi'
-  ).length;
-  const jumlahProses = servisTanggalMasuk.filter((s) => s.status === 'Proses').length;
-  const jumlahSelesai = servisTanggalMasuk.filter((s) => s.status === 'Selesai').length;
-  const jumlahDiambil = servisTanggalMasuk.filter((s) => s.status === 'Diambil').length;
-  const jumlahCancel = servisTanggalMasuk.filter(
+  const jumlahKonfirmasi = daftarServis.filter((s) => s.status === 'Konfirmasi').length;
+  const jumlahProses = daftarServis.filter((s) => s.status === 'Proses').length;
+  const jumlahSelesai = daftarServis.filter((s) => s.status === 'Selesai').length;
+  const jumlahDiambil = daftarServis.filter((s) => s.status === 'Diambil').length;
+  const jumlahCancel = daftarServis.filter(
     (s) => s.status === 'Cancel' || s.status === 'Batal'
   ).length;
+
+  const servisTersaring = daftarServis.filter((s) => {
+    if (tampilkanSemuaTanggal) return true;
+    const isArsipSelesai = s.status === 'Diambil' || s.status === 'Cancel' || s.status === 'Batal';
+    if (!isArsipSelesai) return true;
+    return getTanggalLokal(s.created_at) === tanggalFilterServis;
+  });
+
+  const daftarServisTerurut = [...servisTersaring].sort(bandingkanUrutanServis);
 
   const servisDiambilHariIni = daftarServis.filter(
     (s) => s.status === 'Diambil' && getTanggalLokal(s.created_at) === tanggalRekap
@@ -900,7 +902,7 @@ export default function HomePage() {
             <p className="text-2xl font-extrabold text-amber-600 mt-1">
               {jumlahKonfirmasi} Unit
             </p>
-            <p className="text-[11px] text-slate-400 mt-0.5">Tgl {tanggalMasukServis}</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Kumulatif semua tanggal</p>
           </div>
 
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
@@ -908,7 +910,7 @@ export default function HomePage() {
             <p className="text-2xl font-extrabold text-blue-600 mt-1">
               {jumlahProses} Unit
             </p>
-            <p className="text-[11px] text-slate-400 mt-0.5">Tgl {tanggalMasukServis}</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Kumulatif semua tanggal</p>
           </div>
 
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
@@ -916,7 +918,7 @@ export default function HomePage() {
             <p className="text-2xl font-extrabold text-emerald-600 mt-1">
               {jumlahSelesai} Unit
             </p>
-            <p className="text-[11px] text-slate-400 mt-0.5">Tgl {tanggalMasukServis}</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Kumulatif semua tanggal</p>
           </div>
 
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
@@ -924,7 +926,7 @@ export default function HomePage() {
             <p className="text-2xl font-extrabold text-purple-600 mt-1">
               {jumlahDiambil} Unit
             </p>
-            <p className="text-[11px] text-slate-400 mt-0.5">Tgl {tanggalMasukServis}</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Kumulatif semua tanggal</p>
           </div>
 
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 col-span-2 sm:col-span-1">
@@ -932,7 +934,7 @@ export default function HomePage() {
             <p className="text-2xl font-extrabold text-rose-600 mt-1">
               {jumlahCancel} Unit
             </p>
-            <p className="text-[11px] text-slate-400 mt-0.5">Tgl {tanggalMasukServis}</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Kumulatif semua tanggal</p>
           </div>
         </div>
 
@@ -1122,31 +1124,43 @@ export default function HomePage() {
               <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
                 <div>
                   <h2 className="text-base font-bold text-slate-900">
-                    Daftar Servis HP ({daftarServisTerurut.length} Unit • Tgl {tanggalMasukServis})
+                    Daftar Servis HP ({daftarServisTerurut.length} Unit)
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Otomatis sesuai tanggal masuk saat di-<em>refresh</em> • Prioritas: Konfirmasi → Proses → Selesai → Diambil → Cancel
+                    Unit aktif (Konfirmasi, Proses, Selesai) tetap tampil walau hari berganti • Urutan: Konfirmasi → Proses → Selesai → Diambil → Cancel
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <label className="text-xs font-semibold text-slate-600">
-                    Tanggal Masuk:
-                  </label>
-                  <input
-                    type="date"
-                    value={tanggalMasukServis}
-                    onChange={(e) => setTanggalMasukServis(e.target.value)}
-                    className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
-                  />
-                  {tanggalMasukServis !== tanggalHariIni && (
-                    <button
-                      type="button"
-                      onClick={() => setTanggalMasukServis(tanggalHariIni)}
-                      className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
-                    >
-                      Hari Ini
-                    </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTampilkanSemuaTanggal(false)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold ${
+                      !tampilkanSemuaTanggal
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    Aktif + Tgl Ini
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTampilkanSemuaTanggal(true)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold ${
+                      tampilkanSemuaTanggal
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    Semua Tanggal
+                  </button>
+                  {!tampilkanSemuaTanggal && (
+                    <input
+                      type="date"
+                      value={tanggalFilterServis}
+                      onChange={(e) => setTanggalFilterServis(e.target.value)}
+                      className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+                    />
                   )}
                 </div>
               </div>
@@ -1170,6 +1184,9 @@ export default function HomePage() {
                           <p className="text-xs text-slate-600">{item.nama_pelanggan}</p>
                           <p className="text-xs text-slate-400">
                             Admin: {item.admin_penerima || '-'} • {item.no_wa}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            Masuk: {formatTanggal(item.created_at)}
                           </p>
                         </td>
                         <td className="py-3 pr-3">
@@ -1233,7 +1250,7 @@ export default function HomePage() {
                     {daftarServisTerurut.length === 0 && (
                       <tr>
                         <td colSpan="5" className="py-6 text-center text-slate-400">
-                          Belum ada unit servis masuk pada tanggal {tanggalMasukServis}.
+                          Belum ada data servis HP untuk ditampilkan.
                         </td>
                       </tr>
                     )}
