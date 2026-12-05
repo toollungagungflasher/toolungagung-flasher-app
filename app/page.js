@@ -35,6 +35,26 @@ const getTanggalLokal = (isoOrDate = new Date()) => {
   return `${tahun}-${bulan}-${hari}`;
 };
 
+const PRIORITAS_STATUS = {
+  Konfirmasi: 1,
+  Proses: 2,
+  Selesai: 3,
+  Diambil: 4,
+  Cancel: 5,
+  Batal: 5,
+};
+
+const getBobotStatus = (status) => PRIORITAS_STATUS[status] ?? 99;
+
+const bandingkanUrutanServis = (a, b) => {
+  const selisihPrioritas = getBobotStatus(a.status) - getBobotStatus(b.status);
+  if (selisihPrioritas !== 0) return selisihPrioritas;
+
+  const waktuA = new Date(a.created_at || 0).getTime();
+  const waktuB = new Date(b.created_at || 0).getTime();
+  return waktuB - waktuA;
+};
+
 const hitungBagiHasilServis = (biaya, modal) => {
   const biayaAngka = Number(biaya || 0);
   const modalAngka = Number(modal || 0);
@@ -617,6 +637,8 @@ export default function HomePage() {
     .reduce((acc, k) => acc + Number(k.nominal || 0), 0);
   const saldoBersih = totalPemasukan - totalPengeluaran;
 
+  const daftarServisTerurut = [...daftarServis].sort(bandingkanUrutanServis);
+
   const jumlahKonfirmasi = daftarServis.filter((s) => s.status === 'Konfirmasi').length;
   const jumlahProses = daftarServis.filter((s) => s.status === 'Proses').length;
   const jumlahSelesai = daftarServis.filter((s) => s.status === 'Selesai').length;
@@ -863,7 +885,6 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* Kolom Statistik Status HP Masuk di Paling Atas */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
             <p className="text-xs text-amber-700 font-semibold">Konfirmasi</p>
@@ -901,7 +922,6 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Kolom Total Pemasukan & Saldo Bersih Toko (Hanya Akun Pemilik) */}
         {isPemilik && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
@@ -1085,9 +1105,14 @@ export default function HomePage() {
             </form>
 
             <div className="lg:col-span-2 bg-white p-5 rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
-              <h2 className="text-base font-bold text-slate-900 mb-3">
-                Daftar Servis HP ({daftarServis.length})
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h2 className="text-base font-bold text-slate-900">
+                  Daftar Servis HP ({daftarServisTerurut.length})
+                </h2>
+                <span className="text-[11px] text-slate-500">
+                  Urutan: Konfirmasi → Proses → Selesai → Diambil → Cancel
+                </span>
+              </div>
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 text-xs text-slate-500 uppercase">
@@ -1099,7 +1124,7 @@ export default function HomePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {daftarServis.map((item) => (
+                  {daftarServisTerurut.map((item) => (
                     <tr key={item.id}>
                       <td className="py-3 pr-3">
                         <p className="font-bold text-slate-900">{item.no_nota}</p>
@@ -1135,7 +1160,7 @@ export default function HomePage() {
                       </td>
                       <td className="py-3 pr-3">
                         <select
-                          value={item.status}
+                          value={item.status === 'Batal' ? 'Cancel' : item.status}
                           onChange={(e) => handleUbahStatusServis(item, e.target.value)}
                           className="border border-slate-300 rounded-md px-2 py-1 text-xs font-semibold"
                         >
@@ -1166,7 +1191,7 @@ export default function HomePage() {
                       </td>
                     </tr>
                   ))}
-                  {daftarServis.length === 0 && (
+                  {daftarServisTerurut.length === 0 && (
                     <tr>
                       <td colSpan="5" className="py-6 text-center text-slate-400">
                         Belum ada data servis HP.
