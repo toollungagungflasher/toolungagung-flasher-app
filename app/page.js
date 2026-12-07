@@ -534,8 +534,6 @@ export default function HomePage() {
     if (statusBersih === 'Cancel Belum Diambil' || statusBersih === 'Cancel') {
       const alasanTersimpan = kapitalkanAwalKata(getAlasanEfektifCancel(item, petaMetaCancel));
 
-      // Jika unit sudah memiliki catatan dari "Cancel Belum Diambil" lalu diubah menjadi "Cancel",
-      // pertahankan catatan yang sama langsung tanpa meminta input ulang.
       if (
         statusSaatIni === 'Cancel Belum Diambil' &&
         statusBersih === 'Cancel' &&
@@ -1090,7 +1088,6 @@ export default function HomePage() {
   }));
 
   const totalBiayaServisHarian = barisServisHarian.reduce((a, b) => a + b.biaya, 0);
-  const totalModalServisHarian = barisServisHarian.reduce((a, b) =>, b) => a + b.biaya, 0);
   const totalModalServisHarian = barisServisHarian.reduce((a, b) => a + b.modal, 0);
   const totalLabaKotorHarian = barisServisHarian.reduce((a, b) => a + b.labaKotor, 0);
   const totalAdmin5Harian = barisServisHarian.reduce((a, b) => a + b.admin5, 0);
@@ -2120,7 +2117,7 @@ export default function HomePage() {
                   {barisServisHarian.length === 0 && (
                     <tr>
                       <td colSpan="9" className="py-5 text-center text-slate-400">
-                        Belum ada servis berstatus &quot;Diambil&quot; pada tanggal {tanggalRekap}.
+                        Belum ada servis berstatus "Diambil" pada tanggal {tanggalRekap}.
                       </td>
                     </tr>
                   )}
