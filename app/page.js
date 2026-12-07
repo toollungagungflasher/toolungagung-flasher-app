@@ -1288,69 +1288,8 @@ export default function HomePage() {
             >
               <h2 className="text-base font-bold text-slate-900">Input Servis HP Baru</h2>
               <p className="text-xs text-slate-500">
-                Pilih <strong>Konfirmasi</strong> jika perlu konfirmasi harga via WA, atau <strong>Proses</strong> jika pelanggan sudah deal di awal.
+                Isi data unit terlebih dahulu, lalu pilih <strong>Status Awal</strong> di bagian bawah sebelum menyimpan.
               </p>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Status Awal *
-                </label>
-                <select
-                  value={statusAwalServis}
-                  onChange={(e) => setStatusAwalServis(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold"
-                >
-                  <option value="Konfirmasi">Konfirmasi (Perlu konfirmasi harga)</option>
-                  <option value="Proses">Proses (Sudah deal di awal)</option>
-                </select>
-              </div>
-
-              {statusAwalServis === 'Proses' && (
-                <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200 space-y-2.5">
-                  <p className="text-[11px] font-bold text-blue-900">
-                    Detail Proses Langsung & Cetak Nota
-                  </p>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Biaya Servis Deal (Rp) *
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      required={statusAwalServis === 'Proses'}
-                      value={biayaAwalProses}
-                      onChange={(e) => setBiayaAwalProses(hanyaAngka(e.target.value))}
-                      placeholder="Contoh: 125000"
-                      className="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Modal Sparepart (Rp)
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={modalAwalProses}
-                      onChange={(e) => setModalAwalProses(hanyaAngka(e.target.value))}
-                      placeholder="Kosongkan atau isi nominal modal"
-                      className="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Nama Teknisi
-                    </label>
-                    <input
-                      type="text"
-                      value={teknisiAwalProses}
-                      onChange={(e) => setTeknisiAwalProses(kapitalkanAwalKata(e.target.value))}
-                      placeholder="Nama teknisi"
-                      className="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 text-sm"
-                    />
-                  </div>
-                </div>
-              )}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -1454,6 +1393,67 @@ export default function HomePage() {
                 />
               </div>
 
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Status Awal *
+                </label>
+                <select
+                  value={statusAwalServis}
+                  onChange={(e) => setStatusAwalServis(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold"
+                >
+                  <option value="Konfirmasi">Konfirmasi (Perlu konfirmasi harga)</option>
+                  <option value="Proses">Proses (Sudah deal di awal)</option>
+                </select>
+              </div>
+
+              {statusAwalServis === 'Proses' && (
+                <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200 space-y-2.5">
+                  <p className="text-[11px] font-bold text-blue-900">
+                    Detail Proses Langsung & Cetak Nota
+                  </p>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Biaya Servis Deal (Rp) *
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      required={statusAwalServis === 'Proses'}
+                      value={biayaAwalProses}
+                      onChange={(e) => setBiayaAwalProses(hanyaAngka(e.target.value))}
+                      placeholder="Contoh: 125000"
+                      className="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Modal Sparepart (Rp)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={modalAwalProses}
+                      onChange={(e) => setModalAwalProses(hanyaAngka(e.target.value))}
+                      placeholder="Kosongkan atau isi nominal modal"
+                      className="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Nama Teknisi
+                    </label>
+                    <input
+                      type="text"
+                      value={teknisiAwalProses}
+                      onChange={(e) => setTeknisiAwalProses(kapitalkanAwalKata(e.target.value))}
+                      placeholder="Nama teknisi"
+                      className="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={submitting}
@@ -1541,7 +1541,7 @@ export default function HomePage() {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-sm">
+                <table className="w-full min-w-[680px] text-left border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-slate-200 text-xs text-slate-500 uppercase">
                       <th className="py-2.5 pr-3">Nota, Admin & Pelanggan</th>
@@ -1602,7 +1602,7 @@ export default function HomePage() {
                               </>
                             )}
                           </td>
-                          <td className="py-3 pr-3">
+                          <td className="py-3 pr-3 whitespace-nowrap">
                             <select
                               value={statusAktif}
                               onChange={(e) => handleUbahStatusServis(item, e.target.value)}
@@ -1616,7 +1616,7 @@ export default function HomePage() {
                               <option value="Cancel">Cancel</option>
                             </select>
                           </td>
-                          <td className="py-3">
+                          <td className="py-3 whitespace-nowrap">
                             <div className="flex flex-wrap gap-1.5">
                               <button
                                 type="button"
