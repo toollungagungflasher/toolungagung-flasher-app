@@ -36,10 +36,26 @@ const kapitalkanAwalKata = (teks) =>
 
 const getTanggalLokal = (isoOrDate = new Date()) => {
   const d = new Date(isoOrDate);
+  if (Number.isNaN(d.getTime())) return '';
   const tahun = d.getFullYear();
   const bulan = String(d.getMonth() + 1).padStart(2, '0');
   const hari = String(d.getDate()).padStart(2, '0');
   return `${tahun}-${bulan}-${hari}`;
+};
+
+const formatLabelTanggalKelompok = (tglStr) => {
+  if (!tglStr) return 'Tanggal Tidak Diketahui';
+  const [tahun, bulan, hari] = String(tglStr).split('-').map(Number);
+  if (!tahun || !bulan || !hari) return tglStr;
+  const d = new Date(tahun, bulan - 1, hari);
+  const hariIni = getTanggalLokal();
+  const teksTanggal = d.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+  return tglStr === hariIni ? `Hari Ini • ${teksTanggal} (${tglStr})` : `${teksTanggal} (${tglStr})`;
 };
 
 const getBulanLokal = (isoOrDate = new Date()) => getTanggalLokal(isoOrDate).slice(0, 7);
@@ -134,6 +150,56 @@ const hitungBagiHasilServis = (biaya, modal) => {
   };
 };
 
+const bacaMetaCancelLokal = () => {
+  if (typeof window === 'undefined') return {};
+  try {
+    return JSON.parse(localStorage.getItem('tfl_cancel_meta') || '{}');
+  } catch {
+    return {};
+  }
+};
+
+const simpanMetaCancelLokal = (servisId, dataMeta) => {
+  if (typeof window === 'undefined' || !servisId) return;
+  try {
+    const peta = bacaMetaCancelLokal();
+    peta[servisId] = {
+      ...(peta[servisId] || {}),
+      ...dataMeta,
+    };
+    localStorage.setItem('tfl_cancel_meta', JSON.stringify(peta));
+  } catch {
+    // Abaikan jika penyimpanan lokal penuh
+  }
+};
+
+const getTanggalEfektifCancel = (item, petaMetaCancel = {}) => {
+  const sumberCancel =
+    item?.cancel_at ||
+    petaMetaCancel?.[item?.id]?.cancel_at ||
+    (normalisasiStatus(item?.status) === 'Cancel' ? item?.updated_at || item?.created_at : null);
+  return getTanggalLokal(sumberCancel || new Date());
+};
+
+const getAlasanEfektifCancel = (item, petaMetaCancel = {}) =>
+  String(
+    item?.catatan_cancel ||
+      petaMetaCancel?.[item?.id]?.catatan_cancel ||
+      ''
+  ).trim();
+
+const isStatusCancelTerkait = (status) => {
+  const st = normalisasiStatus(status);
+  return st === 'Cancel Belum Diambil' || st === 'Cancel';
+};
+
+const OPSI_ALASAN_CANCEL = [
+  'Harga tidak cocok / pelanggan batal',
+  'Sparepart kosong / inden lama',
+  'Mesin mati total / kerusakan parah',
+  'Pelanggan ambil unit tanpa lanjut servis',
+];
+
 export default function HomePage() {
   const [user, setUser] = useState(null);
   const [profil, setProfil] = useState(null);
@@ -147,6 +213,7 @@ export default function HomePage() {
   const [menuAktif, setMenuAktif] = useState('servis');
   const [pesanSukses, setPesanSukses] = useState('');
   const [notaDipilih, setNotaDipilih] = useState(null);
+  const [petaMetaCancel, setPetaMetaCancel] = useState({});
 
   const [waModalItem, setWaModalItem] = useState(null);
   const [tindakanWa, setTindakanWa] = useState('');
@@ -163,6 +230,10 @@ export default function HomePage() {
   const [biayaProsesInput, setBiayaProsesInput] = useState('');
   const [modalProsesInput, setModalProsesInput] = useState('');
   const [teknisiProsesInput, setTeknisiProsesInput] = useState('');
+
+  const [cancelModalItem, setCancelModalItem] = useState(null);
+  const [statusCancelTarget, setStatusCancelTarget] = useState('Cancel');
+  const [alasanCancelInput, setAlasanCancelInput] = useState('');
 
   const [daftarServis, setDaftarServis] = useState([]);
   const [daftarMember, setDaftarMember] = useState([]);
@@ -210,6 +281,10 @@ export default function HomePage() {
   const [jenisPengeluaranHarian, setJenisPengeluaranHarian] = useState('pengeluaran_toko');
   const [ketPengeluaranHarian, setKetPengeluaranHarian] = useState('');
   const [nominalPengeluaranHarian, setNominalPengeluaranHarian] = useState('');
+
+  useEffect(() => {
+    setPetaMetaCancel(bacaMetaCancelLokal());
+  }, []);
 
   useEffect(() => {
     const cekSesi = async () => {
@@ -383,8 +458,70 @@ export default function HomePage() {
     setSubmitting(false);
   };
 
+  const terapkanStatusCancel = async (item, statusTarget, alasanFinal, waktuCancel) => {
+    const statusBersih = normalisasiStatus(statusTarget);
+    const alasanBersih = kapitalkanAwalKata(String(alasanFinal || '').trim());
+    const cancelAtFinal =
+      statusBersih === 'Cancel'
+        ? waktuCancel ||
+          item?.cancel_at ||
+          petaMetaCancel?.[item?.id]?.cancel_at ||
+          new Date().toISOString()
+        : item?.cancel_at || petaMetaCancel?.[item?.id]?.cancel_at || null;
+
+    simpanMetaCancelLokal(item.id, {
+      ...(cancelAtFinal ? { cancel_at: cancelAtFinal } : {}),
+      catatan_cancel: alasanBersih,
+    });
+    setPetaMetaCancel((prev) => ({
+      ...prev,
+      [item.id]: {
+        ...(prev[item.id] || {}),
+        ...(cancelAtFinal ? { cancel_at: cancelAtFinal } : {}),
+        catatan_cancel: alasanBersih,
+      },
+    }));
+
+    const payloadUtama = {
+      status: statusBersih,
+      catatan_cancel: alasanBersih,
+      ...(statusBersih === 'Cancel' ? { cancel_at: cancelAtFinal } : {}),
+    };
+
+    const { error } = await supabase
+      .from('servis')
+      .update(payloadUtama)
+      .eq('id', item.id);
+
+    if (error) {
+      await supabase
+        .from('servis')
+        .update({ status: statusBersih })
+        .eq('id', item.id);
+    }
+
+    const itemDiperbarui = {
+      ...item,
+      status: statusBersih,
+      catatan_cancel: alasanBersih,
+      ...(statusBersih === 'Cancel' ? { cancel_at: cancelAtFinal } : {}),
+    };
+
+    setDaftarServis((prev) =>
+      prev.map((row) => (row.id === item.id ? itemDiperbarui : row))
+    );
+
+    if (notaDipilih?.id === item.id) {
+      setNotaDipilih(itemDiperbarui);
+    }
+
+    await muatSemuaData();
+    return { statusBersih, alasanBersih, cancelAtFinal };
+  };
+
   const handleUbahStatusServis = async (item, statusBaru) => {
     const statusBersih = normalisasiStatus(statusBaru);
+    const statusSaatIni = normalisasiStatus(item.status);
 
     if (statusBersih === 'Proses') {
       setProsesModalItem(item);
@@ -394,26 +531,100 @@ export default function HomePage() {
       return;
     }
 
-    const { error } = await supabase
-      .from('servis')
-      .update({ status: statusBersih })
-      .eq('id', item.id);
+    if (statusBersih === 'Cancel Belum Diambil' || statusBersih === 'Cancel') {
+      const alasanTersimpan = kapitalkanAwalKata(getAlasanEfektifCancel(item, petaMetaCancel));
 
-    if (error) {
-      tampilkanNotif(`Gagal mengubah status ke "${statusBersih}": ${error.message}`);
+      // Jika unit sudah memiliki catatan dari "Cancel Belum Diambil" lalu diubah menjadi "Cancel",
+      // pertahankan catatan yang sama langsung tanpa meminta input ulang.
+      if (
+        statusSaatIni === 'Cancel Belum Diambil' &&
+        statusBersih === 'Cancel' &&
+        alasanTersimpan
+      ) {
+        setSubmitting(true);
+        const { cancelAtFinal } = await terapkanStatusCancel(
+          item,
+          'Cancel',
+          alasanTersimpan,
+          new Date().toISOString()
+        );
+        setSubmitting(false);
+        tampilkanNotif(
+          `Nota ${item.no_nota} diubah ke "Cancel" (Tanggal ${getTanggalLokal(
+            cancelAtFinal
+          )}) dengan catatan yang sama: "${alasanTersimpan}".`
+        );
+        return;
+      }
+
+      setCancelModalItem(item);
+      setStatusCancelTarget(statusBersih);
+      setAlasanCancelInput(alasanTersimpan);
       return;
     }
 
+    const { error } = await supabase
+      .from('servis')
+      .update({ status: statusBersih, cancel_at: null })
+      .eq('id', item.id);
+
+    if (error) {
+      const retry = await supabase
+        .from('servis')
+        .update({ status: statusBersih })
+        .eq('id', item.id);
+      if (retry.error) {
+        tampilkanNotif(`Gagal mengubah status ke "${statusBersih}": ${retry.error.message}`);
+        return;
+      }
+    }
+
+    const itemDiperbarui = {
+      ...item,
+      status: statusBersih,
+      cancel_at: null,
+    };
+
     setDaftarServis((prev) =>
-      prev.map((row) => (row.id === item.id ? { ...row, status: statusBersih } : row))
+      prev.map((row) => (row.id === item.id ? itemDiperbarui : row))
     );
 
     if (notaDipilih?.id === item.id) {
-      setNotaDipilih({ ...item, status: statusBersih });
+      setNotaDipilih(itemDiperbarui);
     }
 
     await muatSemuaData();
     tampilkanNotif(`Status nota ${item.no_nota} diubah menjadi "${statusBersih}".`);
+  };
+
+  const handleSimpanKonfirmasiCancel = async (e) => {
+    e.preventDefault();
+    if (!cancelModalItem) return;
+
+    const alasanBersih = kapitalkanAwalKata(alasanCancelInput.trim());
+    if (!alasanBersih) return;
+
+    setSubmitting(true);
+    const waktuKlikCancel =
+      statusCancelTarget === 'Cancel' ? new Date().toISOString() : null;
+
+    const { statusBersih, cancelAtFinal } = await terapkanStatusCancel(
+      cancelModalItem,
+      statusCancelTarget,
+      alasanBersih,
+      waktuKlikCancel
+    );
+
+    setSubmitting(false);
+    setCancelModalItem(null);
+    setAlasanCancelInput('');
+    tampilkanNotif(
+      statusBersih === 'Cancel'
+        ? `Nota ${cancelModalItem.no_nota} berstatus "Cancel" (${getTanggalLokal(
+            cancelAtFinal
+          )}) — Catatan: ${alasanBersih}.`
+        : `Nota ${cancelModalItem.no_nota} berstatus "Cancel Belum Diambil" — Catatan: ${alasanBersih}.`
+    );
   };
 
   const handleSimpanKonfirmasiProses = async (e) => {
@@ -432,6 +643,7 @@ export default function HomePage() {
         biaya: biayaDeal,
         modal: modalSparepart,
         teknisi: teknisiFinal,
+        cancel_at: null,
       })
       .eq('id', prosesModalItem.id);
 
@@ -792,7 +1004,7 @@ export default function HomePage() {
   const jumlahCancelBulanDipilih = daftarServis.filter(
     (s) =>
       normalisasiStatus(s.status) === 'Cancel' &&
-      getBulanLokal(s.created_at) === bulanPantau
+      getBulanLokal(getTanggalEfektifCancel(s, petaMetaCancel)) === bulanPantau
   ).length;
 
   const jumlahDiambilBulanLalu = daftarServis.filter(
@@ -803,7 +1015,7 @@ export default function HomePage() {
   const jumlahCancelBulanLalu = daftarServis.filter(
     (s) =>
       normalisasiStatus(s.status) === 'Cancel' &&
-      getBulanLokal(s.created_at) === bulanLalu
+      getBulanLokal(getTanggalEfektifCancel(s, petaMetaCancel)) === bulanLalu
   ).length;
 
   const selisihDiambil = jumlahDiambilBulanDipilih - jumlahDiambilBulanLalu;
@@ -813,7 +1025,11 @@ export default function HomePage() {
   daftarServis.forEach((s) => {
     const st = normalisasiStatus(s.status);
     if (st !== 'Diambil' && st !== 'Cancel') return;
-    const bln = getBulanLokal(s.created_at);
+    const bln =
+      st === 'Cancel'
+        ? getBulanLokal(getTanggalEfektifCancel(s, petaMetaCancel))
+        : getBulanLokal(s.created_at);
+    if (!bln) return;
     if (!petaBulanan[bln]) {
       petaBulanan[bln] = { bulan: bln, diambil: 0, cancel: 0 };
     }
@@ -832,6 +1048,9 @@ export default function HomePage() {
   const servisTersaring = daftarServis.filter((s) => {
     if (tampilkanSemuaTanggal) return true;
     const st = normalisasiStatus(s.status);
+    if (st === 'Cancel') {
+      return getTanggalEfektifCancel(s, petaMetaCancel) === tanggalFilterServis;
+    }
     const isDiKonter =
       st === 'Konfirmasi' ||
       st === 'Proses' ||
@@ -842,6 +1061,22 @@ export default function HomePage() {
   });
 
   const daftarServisTerurut = [...servisTersaring].sort(bandingkanUrutanServis);
+
+  const petaKelompokTanggal = {};
+  daftarServisTerurut.forEach((item) => {
+    const tglMasuk = getTanggalLokal(item.created_at) || 'tanpa-tanggal';
+    if (!petaKelompokTanggal[tglMasuk]) {
+      petaKelompokTanggal[tglMasuk] = {
+        tanggal: tglMasuk,
+        items: [],
+      };
+    }
+    petaKelompokTanggal[tglMasuk].items.push(item);
+  });
+
+  const kelompokServisPerTanggal = Object.values(petaKelompokTanggal).sort((a, b) =>
+    b.tanggal.localeCompare(a.tanggal)
+  );
 
   const servisDiambilHariIni = daftarServis.filter(
     (s) =>
@@ -855,6 +1090,7 @@ export default function HomePage() {
   }));
 
   const totalBiayaServisHarian = barisServisHarian.reduce((a, b) => a + b.biaya, 0);
+  const totalModalServisHarian = barisServisHarian.reduce((a, b) =>, b) => a + b.biaya, 0);
   const totalModalServisHarian = barisServisHarian.reduce((a, b) => a + b.modal, 0);
   const totalLabaKotorHarian = barisServisHarian.reduce((a, b) => a + b.labaKotor, 0);
   const totalAdmin5Harian = barisServisHarian.reduce((a, b) => a + b.admin5, 0);
@@ -1474,7 +1710,9 @@ export default function HomePage() {
                     Daftar Servis HP ({daftarServisTerurut.length} Unit)
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Unit di konter selalu tampil setiap hari • Urutan: Konfirmasi → Proses → Selesai → Diambil → Cancel Belum Diambil → Cancel
+                    {tampilkanSemuaTanggal
+                      ? 'Menampilkan seluruh unit yang pernah masuk, dikelompokkan per tanggal masuk'
+                      : 'Unit di konter selalu tampil • Status Cancel masuk pada tanggal saat di-cancel • Urutan: Konfirmasi → Proses → Selesai → Diambil → Cancel Belum Diambil → Cancel'}
                   </p>
                 </div>
 
@@ -1499,7 +1737,7 @@ export default function HomePage() {
                         : 'bg-slate-100 text-slate-700'
                     }`}
                   >
-                    Semua Tanggal
+                    Semua Tanggal ({daftarServis.length})
                   </button>
                   {!tampilkanSemuaTanggal && (
                     <input
@@ -1540,113 +1778,160 @@ export default function HomePage() {
                 </span>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[680px] text-left border-collapse text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-xs text-slate-500 uppercase">
-                      <th className="py-2.5 pr-3">Nota, Admin & Pelanggan</th>
-                      <th className="py-2.5 pr-3">HP & Keluhan</th>
-                      <th className="py-2.5 pr-3">Biaya & Modal</th>
-                      <th className="py-2.5 pr-3">Status</th>
-                      <th className="py-2.5">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {daftarServisTerurut.map((item) => {
-                      const statusAktif = normalisasiStatus(item.status);
-                      return (
-                        <tr key={item.id}>
-                          <td className="py-3 pr-3">
-                            <div className="flex items-start gap-3">
-                              <span
-                                title={statusAktif}
-                                className={`mt-1.5 w-3 h-3 rounded-full shrink-0 ${getStyleDotStatus(
-                                  statusAktif
-                                )}`}
-                              />
-                              <div>
-                                <p className="font-bold text-slate-900">{item.no_nota}</p>
-                                <p className="text-xs text-slate-600">{item.nama_pelanggan}</p>
-                                <p className="text-xs text-slate-400">
-                                  Admin: {item.admin_penerima || '-'} • {item.no_wa}
-                                </p>
-                                <p className="text-[11px] text-slate-400">
-                                  Masuk: {formatTanggal(item.created_at)}
-                                </p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="py-3 pr-3">
-                            <p className="font-semibold text-slate-800">{item.tipe_hp}</p>
-                            <p className="text-xs text-slate-500">{item.keluhan}</p>
-                            {item.teknisi && (
-                              <p className="text-[11px] text-blue-700 mt-0.5">
-                                Teknisi: {item.teknisi}
-                              </p>
-                            )}
-                          </td>
-                          <td className="py-3 pr-3 text-xs">
-                            {statusAktif === 'Konfirmasi' &&
-                            Number(item.biaya || 0) === 0 ? (
-                              <span className="text-amber-700 font-semibold">
-                                Menunggu deal
-                              </span>
-                            ) : (
-                              <>
-                                <p className="font-bold text-slate-800">
-                                  {formatRupiah(item.biaya)}
-                                </p>
-                                <p className="text-slate-500">
-                                  Modal: {formatRupiah(item.modal)}
-                                </p>
-                              </>
-                            )}
-                          </td>
-                          <td className="py-3 pr-3 whitespace-nowrap">
-                            <select
-                              value={statusAktif}
-                              onChange={(e) => handleUbahStatusServis(item, e.target.value)}
-                              className="border border-slate-300 bg-white rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-800 cursor-pointer"
-                            >
-                              <option value="Konfirmasi">Konfirmasi</option>
-                              <option value="Proses">Proses</option>
-                              <option value="Selesai">Selesai</option>
-                              <option value="Diambil">Diambil</option>
-                              <option value="Cancel Belum Diambil">Cancel Belum Diambil</option>
-                              <option value="Cancel">Cancel</option>
-                            </select>
-                          </td>
-                          <td className="py-3 whitespace-nowrap">
-                            <div className="flex flex-wrap gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setNotaDipilih(item)}
-                                className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
-                              >
-                                Nota
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => bukaModalKonfirmasiWA(item)}
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
-                              >
-                                WA
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    {daftarServisTerurut.length === 0 && (
-                      <tr>
-                        <td colSpan="5" className="py-6 text-center text-slate-400">
-                          Belum ada data servis HP untuk ditampilkan.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
+              {kelompokServisPerTanggal.length === 0 ? (
+                <div className="py-8 text-center text-sm text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                  Belum ada data servis HP untuk ditampilkan.
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {kelompokServisPerTanggal.map((kelompok) => (
+                    <div
+                      key={kelompok.tanggal}
+                      className="border border-slate-200 rounded-xl overflow-hidden"
+                    >
+                      <div className="bg-slate-100/90 px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-slate-800">
+                          Tanggal Masuk: {formatLabelTanggalKelompok(kelompok.tanggal)}
+                        </span>
+                        <span className="text-xs font-bold bg-white text-slate-700 border border-slate-300 px-2.5 py-0.5 rounded-full">
+                          {kelompok.items.length} Unit
+                        </span>
+                      </div>
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[680px] text-left border-collapse text-sm">
+                          <thead>
+                            <tr className="border-b border-slate-200 bg-slate-50/50 text-xs text-slate-500 uppercase">
+                              <th className="py-2.5 px-3">Nota, Admin & Pelanggan</th>
+                              <th className="py-2.5 pr-3">HP & Keluhan</th>
+                              <th className="py-2.5 pr-3">Biaya & Modal</th>
+                              <th className="py-2.5 pr-3">Status</th>
+                              <th className="py-2.5 pr-3">Aksi</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {kelompok.items.map((item) => {
+                              const statusAktif = normalisasiStatus(item.status);
+                              const tglCancelUnit =
+                                statusAktif === 'Cancel'
+                                  ? getTanggalEfektifCancel(item, petaMetaCancel)
+                                  : null;
+                              const alasanCancelUnit = isStatusCancelTerkait(statusAktif)
+                                ? getAlasanEfektifCancel(item, petaMetaCancel)
+                                : '';
+
+                              return (
+                                <tr key={item.id} className="hover:bg-slate-50/60">
+                                  <td className="py-3 px-3">
+                                    <div className="flex items-start gap-3">
+                                      <span
+                                        title={statusAktif}
+                                        className={`mt-1.5 w-3 h-3 rounded-full shrink-0 ${getStyleDotStatus(
+                                          statusAktif
+                                        )}`}
+                                      />
+                                      <div>
+                                        <p className="font-bold text-slate-900">{item.no_nota}</p>
+                                        <p className="text-xs text-slate-600">
+                                          {item.nama_pelanggan}
+                                        </p>
+                                        <p className="text-xs text-slate-400">
+                                          Admin: {item.admin_penerima || '-'} • {item.no_wa}
+                                        </p>
+                                        <p className="text-[11px] text-slate-400">
+                                          Masuk: {formatTanggal(item.created_at)}
+                                        </p>
+                                        {tglCancelUnit && (
+                                          <p className="text-[11px] font-semibold text-rose-600 mt-0.5">
+                                            Tgl Cancel: {tglCancelUnit}
+                                          </p>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="py-3 pr-3">
+                                    <p className="font-semibold text-slate-800">{item.tipe_hp}</p>
+                                    <p className="text-xs text-slate-500">{item.keluhan}</p>
+                                    {item.teknisi && (
+                                      <p className="text-[11px] text-blue-700 mt-0.5">
+                                        Teknisi: {item.teknisi}
+                                      </p>
+                                    )}
+                                    {isStatusCancelTerkait(statusAktif) && alasanCancelUnit && (
+                                      <p
+                                        className={`text-[11px] font-medium rounded px-2 py-1 mt-1 border ${
+                                          statusAktif === 'Cancel Belum Diambil'
+                                            ? 'text-orange-800 bg-orange-50 border-orange-200'
+                                            : 'text-rose-700 bg-rose-50 border-rose-200'
+                                        }`}
+                                      >
+                                        Catatan Cancel: {alasanCancelUnit}
+                                      </p>
+                                    )}
+                                  </td>
+                                  <td className="py-3 pr-3 text-xs">
+                                    {statusAktif === 'Konfirmasi' &&
+                                    Number(item.biaya || 0) === 0 ? (
+                                      <span className="text-amber-700 font-semibold">
+                                        Menunggu deal
+                                      </span>
+                                    ) : (
+                                      <>
+                                        <p className="font-bold text-slate-800">
+                                          {formatRupiah(item.biaya)}
+                                        </p>
+                                        <p className="text-slate-500">
+                                          Modal: {formatRupiah(item.modal)}
+                                        </p>
+                                      </>
+                                    )}
+                                  </td>
+                                  <td className="py-3 pr-3 whitespace-nowrap">
+                                    <select
+                                      value={statusAktif}
+                                      onChange={(e) =>
+                                        handleUbahStatusServis(item, e.target.value)
+                                      }
+                                      className="border border-slate-300 bg-white rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-800 cursor-pointer"
+                                    >
+                                      <option value="Konfirmasi">Konfirmasi</option>
+                                      <option value="Proses">Proses</option>
+                                      <option value="Selesai">Selesai</option>
+                                      <option value="Diambil">Diambil</option>
+                                      <option value="Cancel Belum Diambil">
+                                        Cancel Belum Diambil
+                                      </option>
+                                      <option value="Cancel">Cancel</option>
+                                    </select>
+                                  </td>
+                                  <td className="py-3 pr-3 whitespace-nowrap">
+                                    <div className="flex flex-wrap gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => setNotaDipilih(item)}
+                                        className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
+                                      >
+                                        Nota
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => bukaModalKonfirmasiWA(item)}
+                                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg"
+                                      >
+                                        WA
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1835,7 +2120,7 @@ export default function HomePage() {
                   {barisServisHarian.length === 0 && (
                     <tr>
                       <td colSpan="9" className="py-5 text-center text-slate-400">
-                        Belum ada servis berstatus "Diambil" pada tanggal {tanggalRekap}.
+                        Belum ada servis berstatus &quot;Diambil&quot; pada tanggal {tanggalRekap}.
                       </td>
                     </tr>
                   )}
@@ -2253,6 +2538,118 @@ export default function HomePage() {
         )}
       </main>
 
+      {cancelModalItem && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSimpanKonfirmasiCancel}
+            className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden"
+          >
+            <div
+              className={`px-5 py-3.5 text-white flex items-center justify-between ${
+                statusCancelTarget === 'Cancel Belum Diambil' ? 'bg-orange-600' : 'bg-rose-700'
+              }`}
+            >
+              <div>
+                <h3 className="text-sm font-bold">
+                  Catatan Alasan ({statusCancelTarget}) — Nota {cancelModalItem.no_nota}
+                </h3>
+                <p className="text-xs text-white/90">
+                  {cancelModalItem.nama_pelanggan} • {cancelModalItem.tipe_hp}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCancelModalItem(null);
+                  setAlasanCancelInput('');
+                }}
+                className="text-xs bg-black/25 hover:bg-black/40 px-2.5 py-1 rounded-md"
+              >
+                Tutup
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3.5 text-sm">
+              <p
+                className={`text-xs text-slate-600 rounded-lg p-3 border ${
+                  statusCancelTarget === 'Cancel Belum Diambil'
+                    ? 'bg-orange-50 border-orange-200'
+                    : 'bg-rose-50 border-rose-200'
+                }`}
+              >
+                {statusCancelTarget === 'Cancel' ? (
+                  <>
+                    Unit akan dicatat berstatus <strong>Cancel</strong> pada tanggal hari ini (
+                    <strong>{getTanggalLokal()}</strong>). Catatan ini juga akan tetap dipakai jika unit sebelumnya berstatus <strong>Cancel Belum Diambil</strong>.
+                  </>
+                ) : (
+                  <>
+                    Unit akan dicatat berstatus <strong>Cancel Belum Diambil</strong>. Jika nantinya diubah menjadi <strong>Cancel</strong>, catatan yang sama akan tetap tersimpan.
+                  </>
+                )}
+              </p>
+
+              <div>
+                <span className="block text-[11px] font-semibold text-slate-500 mb-1.5">
+                  Pilihan Cepat Alasan (Klik untuk mengisi):
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {OPSI_ALASAN_CANCEL.map((opsi) => (
+                    <button
+                      key={opsi}
+                      type="button"
+                      onClick={() => setAlasanCancelInput(kapitalkanAwalKata(opsi))}
+                      className="text-[11px] font-medium bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-800 border border-slate-200 rounded-full px-2.5 py-1 transition"
+                    >
+                      {opsi}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Alasan Unit {statusCancelTarget} *
+                </label>
+                <textarea
+                  rows="3"
+                  required
+                  autoFocus
+                  value={alasanCancelInput}
+                  onChange={(e) => setAlasanCancelInput(kapitalkanAwalKata(e.target.value))}
+                  placeholder="Contoh: Harga ganti LCD tidak cocok / sparepart kosong..."
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-600"
+                />
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setCancelModalItem(null);
+                  setAlasanCancelInput('');
+                }}
+                className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-300 text-slate-700"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className={`px-4 py-2 rounded-lg text-xs font-semibold text-white disabled:opacity-50 ${
+                  statusCancelTarget === 'Cancel Belum Diambil'
+                    ? 'bg-orange-600 hover:bg-orange-700'
+                    : 'bg-rose-600 hover:bg-rose-700'
+                }`}
+              >
+                {submitting ? 'Menyimpan...' : `Simpan & Tandai ${statusCancelTarget}`}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {prosesModalItem && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
           <form
@@ -2563,6 +2960,16 @@ export default function HomePage() {
                 <p className="text-slate-600">Keluhan / Kerusakan:</p>
                 <p className="font-semibold">{notaDipilih.keluhan}</p>
               </div>
+
+              {isStatusCancelTerkait(notaDipilih.status) &&
+                getAlasanEfektifCancel(notaDipilih, petaMetaCancel) && (
+                  <div className="border-b border-dashed border-slate-400 pb-3 space-y-1">
+                    <p className="text-rose-700 font-bold">Catatan Cancel:</p>
+                    <p className="font-semibold text-rose-800">
+                      {getAlasanEfektifCancel(notaDipilih, petaMetaCancel)}
+                    </p>
+                  </div>
+                )}
 
               <div className="flex justify-between items-center text-sm font-extrabold pt-1">
                 <span>TOTAL BIAYA</span>
