@@ -7,8 +7,8 @@ const IDENTITAS_TOKO = {
   nama: 'TOOLUNGAGUNG FLASHER',
   subjudul1: 'Professional Smartphone Service',
   subjudul2: 'iPhone & Android',
-  alamat:
-    'Jl. Raya Nrance, Ds. Nrance, Kec. Pakel, Kab. Tulungagung (Utara Pasar Ngrance -+ 50m)',
+  alamat: 'Jl. Raya Nrance, Ds. Nrance, Kec. Pakel, Kab. Tulungagung',
+  patokan: '(Utara Pasar Nrance -+50m)',
   wa: 'WA +62 815-5370-4576',
 };
 
@@ -217,7 +217,6 @@ const evaluasiPembayaranNota = (item, petaBayar = {}) => {
     } else if (typeof meta.is_lunas === 'boolean') {
       isLunas = meta.is_lunas;
     } else if (biaya > 0 && dp === 0) {
-      // Biaya sudah ditentukan dan pelanggan tidak DP -> lunas di awal
       isLunas = true;
     } else if (totalBiaya > 0 && dp >= totalBiaya) {
       isLunas = true;
@@ -254,6 +253,62 @@ const bungkusTeksCanvas = (ctx, teks, maxLebar) => {
   });
   if (barisSaatIni) baris.push(barisSaatIni);
   return baris.length > 0 ? baris : [''];
+};
+
+// Stempel merah berbercak miring khusus untuk gambar .png yang dikirim ke WhatsApp
+const gambarStempelMerahBerbercakCanvas = (ctx, pusatX, pusatY, sudutRad = -0.21) => {
+  ctx.save();
+  ctx.translate(pusatX, pusatY);
+  ctx.rotate(sudutRad);
+
+  const lebar = 122;
+  const tinggi = 44;
+  const x0 = -lebar / 2;
+  const y0 = -tinggi / 2;
+
+  ctx.strokeStyle = 'rgba(196, 26, 44, 0.78)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(x0, y0, lebar, tinggi, 6);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(185, 28, 28, 0.45)';
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.roundRect(x0 + 4, y0 + 4, lebar - 8, tinggi - 8, 4);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(190, 18, 60, 0.84)';
+  ctx.font = 'bold 21px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('LUNAS', 0, 1);
+
+  const bercak = [
+    [-48, -14, 2.2, 0.45],
+    [-34, 15, 1.8, 0.55],
+    [-18, -17, 2.6, 0.35],
+    [12, 16, 2.1, 0.5],
+    [32, -15, 2.5, 0.4],
+    [49, 11, 2.0, 0.55],
+    [-54, 4, 1.6, 0.4],
+    [54, -5, 1.7, 0.45],
+    [-6, 17, 1.5, 0.35],
+    [24, 17, 1.8, 0.35],
+  ];
+
+  bercak.forEach(([bx, by, r, op]) => {
+    ctx.fillStyle = `rgba(185, 28, 28, ${op})`;
+    ctx.beginPath();
+    ctx.arc(bx, by, r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+  ctx.fillRect(x0 + 6, -6, lebar - 12, 1.6);
+  ctx.fillRect(x0 + 14, 5, lebar - 28, 1.3);
+
+  ctx.restore();
 };
 
 const OPSI_ALASAN_CANCEL = [
@@ -780,8 +835,6 @@ export default function HomePage() {
     const teknisiFinal = kapitalkanAwalKata(teknisiProsesInput.trim()) || '-';
 
     const totalBiayaSetelahDiskon = Math.max(0, biayaDeal - diskonAngka);
-    // Jika biaya sudah ditentukan dan tidak ada DP (dp === 0), langsung lunas di awal.
-    // Jika pelanggan memberikan DP (dp > 0), cek apakah DP sudah mencukupi total biaya.
     const statusLunasBaru =
       biayaDeal > 0 && (dpAngka === 0 || dpAngka >= totalBiayaSetelahDiskon);
 
@@ -886,14 +939,10 @@ export default function HomePage() {
     const bayarInfo = evaluasiPembayaranNota(item, petaBayar);
     const statusLunasBaru = !bayarInfo.isLunas;
 
-    const { error } = await supabase
+    await supabase
       .from('servis')
       .update({ is_lunas: statusLunasBaru })
       .eq('id', item.id);
-
-    if (error) {
-      // Tetap simpan ke meta lokal jika kolom is_lunas belum ada di tabel
-    }
 
     simpanMetaBayar(item.id, {
       biaya: bayarInfo.biaya,
@@ -1010,56 +1059,64 @@ export default function HomePage() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    ctx.font = '12px sans-serif';
+    ctx.font = '11px sans-serif';
     const barisAlamat = bungkusTeksCanvas(ctx, IDENTITAS_TOKO.alamat, canvas.width - 56);
-    const barisKeluhan = bungkusTeksCanvas(
-      ctx,
-      item.keluhan || '-',
-      canvas.width - 64
-    );
+    const lebarKeluhan = bayarInfo.isLunas ? canvas.width - 220 : canvas.width - 64;
+    const barisKeluhan = bungkusTeksCanvas(ctx, item.keluhan || '-', lebarKeluhan);
+    const tinggiBlokKeluhan = Math.max(54, barisKeluhan.length * 20 + 24);
 
+    // Patokan di bawah alamat + Nomor WA sejajar di sampingnya -> tinggi header lebih ringkas
+    const tinggiHeader = 114 + barisAlamat.length * 15;
     const tinggi =
-      152 +
-      barisAlamat.length * 16 +
+      tinggiHeader +
+      24 +
       barisInfo.length * 28 +
-      barisKeluhan.length * 20 +
+      tinggiBlokKeluhan +
       (catatanCancel ? 60 : 0) +
-      195;
+      185;
 
     canvas.height = tinggi;
 
+    // Latar polos tanpa watermark agar tetap bersih
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, canvas.width, 134 + barisAlamat.length * 16);
+    ctx.fillRect(0, 0, canvas.width, tinggiHeader);
 
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.font = 'bold 20px sans-serif';
-    ctx.fillText(IDENTITAS_TOKO.nama, canvas.width / 2, 32);
+    ctx.fillText(IDENTITAS_TOKO.nama, canvas.width / 2, 30);
 
     ctx.fillStyle = '#e2e8f0';
-    ctx.font = '600 13px sans-serif';
-    ctx.fillText(IDENTITAS_TOKO.subjudul1, canvas.width / 2, 54);
+    ctx.font = '600 12px sans-serif';
+    ctx.fillText(IDENTITAS_TOKO.subjudul1, canvas.width / 2, 50);
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = 'bold 12px sans-serif';
-    ctx.fillText(IDENTITAS_TOKO.subjudul2, canvas.width / 2, 74);
+    ctx.fillText(IDENTITAS_TOKO.subjudul2, canvas.width / 2, 68);
 
-    let yHeader = 96;
+    let yHeader = 88;
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '11px sans-serif';
     barisAlamat.forEach((baris) => {
       ctx.fillText(baris, canvas.width / 2, yHeader);
-      yHeader += 16;
+      yHeader += 15;
     });
 
-    ctx.fillStyle = '#34d399';
-    ctx.font = 'bold 12px sans-serif';
-    ctx.fillText(IDENTITAS_TOKO.wa, canvas.width / 2, yHeader + 2);
+    // Baris bawah alamat: Patokan di kiri & Nomor WA di kanan (sejajar)
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '11px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(IDENTITAS_TOKO.patokan, 32, yHeader + 2);
 
-    let y = yHeader + 28;
+    ctx.fillStyle = '#34d399';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(IDENTITAS_TOKO.wa, canvas.width - 32, yHeader + 2);
+
+    let y = tinggiHeader + 24;
     ctx.textAlign = 'left';
 
     barisInfo.forEach(([label, nilai]) => {
@@ -1084,18 +1141,30 @@ export default function HomePage() {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    y += 14;
+    const yAwalKeluhan = y + 14;
     ctx.fillStyle = '#64748b';
     ctx.font = '600 12px sans-serif';
-    ctx.fillText('Keluhan / Kerusakan:', 32, y);
+    ctx.fillText('Keluhan / Kerusakan:', 32, yAwalKeluhan);
 
-    y += 20;
+    let yTeksKeluhan = yAwalKeluhan + 20;
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 14px sans-serif';
     barisKeluhan.forEach((baris) => {
-      ctx.fillText(baris, 32, y);
-      y += 20;
+      ctx.fillText(baris, 32, yTeksKeluhan);
+      yTeksKeluhan += 20;
     });
+
+    // Stempel merah miring berbercak pada gambar .png yang dikirim ke WhatsApp
+    if (bayarInfo.isLunas) {
+      gambarStempelMerahBerbercakCanvas(
+        ctx,
+        canvas.width - 102,
+        yAwalKeluhan + tinggiBlokKeluhan / 2 - 4,
+        -0.21
+      );
+    }
+
+    y = yAwalKeluhan + tinggiBlokKeluhan - 4;
 
     if (catatanCancel) {
       y += 4;
@@ -1135,7 +1204,7 @@ export default function HomePage() {
       ctx.fillText(label, 32, y);
 
       ctx.fillStyle =
-        label === 'Pelunasan Biaya' && bayarInfo.isLunas ? '#059669' : '#0f172a';
+        label === 'Pelunasan Biaya' && bayarInfo.isLunas ? '#be123c' : '#0f172a';
       ctx.font = tebal ? 'bold 15px sans-serif' : 'bold 13px sans-serif';
       ctx.textAlign = 'right';
       ctx.fillText(nilai, canvas.width - 32, y);
@@ -1143,23 +1212,6 @@ export default function HomePage() {
 
       y += tebal ? 28 : 25;
     });
-
-    if (bayarInfo.isLunas) {
-      ctx.save();
-      ctx.translate(canvas.width - 115, y - 46);
-      ctx.rotate(-0.18);
-      ctx.strokeStyle = '#059669';
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.roundRect(-58, -19, 116, 38, 6);
-      ctx.stroke();
-
-      ctx.fillStyle = '#059669';
-      ctx.font = 'bold 20px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('LUNAS', 0, 7);
-      ctx.restore();
-    }
 
     y += 14;
     ctx.fillStyle = '#64748b';
@@ -2323,7 +2375,7 @@ export default function HomePage() {
                                           </p>
                                         )}
                                         {bayarRow.isLunas && (
-                                          <span className="inline-block mt-0.5 text-[10px] font-extrabold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">
+                                          <span className="inline-block mt-0.5 text-[10px] font-extrabold bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded">
                                             LUNAS
                                           </span>
                                         )}
@@ -2567,7 +2619,7 @@ export default function HomePage() {
                   {barisServisHarian.length === 0 && (
                     <tr>
                       <td colSpan="9" className="py-5 text-center text-slate-400">
-                        Belum ada servis berstatus &quot;Diambil&quot; pada tanggal {tanggalRekap}.
+                        Belum ada servis berstatus "Diambil" pada tanggal {tanggalRekap}.
                       </td>
                     </tr>
                   )}
@@ -3233,19 +3285,11 @@ export default function HomePage() {
               </button>
             </div>
 
+            {/* Pratinjau & cetak bersih tanpa watermark */}
             <div
               id="area-cetak-nota"
-              className="relative p-6 text-slate-900 font-mono text-xs space-y-3 overflow-y-auto"
+              className="bg-white p-6 text-slate-900 font-mono text-xs space-y-3 overflow-y-auto"
             >
-              {notaBayarInfo.isLunas && (
-                <div
-                  aria-label="Stempel Lunas"
-                  className="pointer-events-none select-none absolute right-6 bottom-24 z-10 border-4 border-emerald-600/80 text-emerald-700/90 font-sans font-black text-xl tracking-widest px-3 py-1 rounded-md -rotate-12 bg-white/75"
-                >
-                  LUNAS
-                </div>
-              )}
-
               <div className="text-center border-b border-dashed border-slate-400 pb-3 space-y-1">
                 <p className="text-base font-extrabold tracking-wide">
                   {IDENTITAS_TOKO.nama}
@@ -3259,9 +3303,14 @@ export default function HomePage() {
                 <p className="text-[10px] leading-relaxed text-slate-600 pt-0.5">
                   {IDENTITAS_TOKO.alamat}
                 </p>
-                <p className="text-[11px] font-bold text-slate-800">
-                  {IDENTITAS_TOKO.wa}
-                </p>
+                <div className="flex items-center justify-between gap-2 text-[10px] pt-0.5">
+                  <span className="text-slate-600 text-left">
+                    {IDENTITAS_TOKO.patokan}
+                  </span>
+                  <span className="font-bold text-slate-800 text-right shrink-0">
+                    {IDENTITAS_TOKO.wa}
+                  </span>
+                </div>
                 <p className="text-[10px] text-slate-500 pt-0.5">
                   Tanggal: {formatTanggal(notaDipilih.created_at)}
                 </p>
@@ -3305,7 +3354,7 @@ export default function HomePage() {
 
               <div className="border-b border-dashed border-slate-400 pb-3 space-y-1">
                 <p className="text-slate-600">Keluhan / Kerusakan:</p>
-                <p className="font-semibold">{notaDipilih.keluhan}</p>
+                <p className="font-semibold break-words">{notaDipilih.keluhan}</p>
               </div>
 
               {isStatusCancelTerkait(notaDipilih.status) &&
@@ -3337,7 +3386,7 @@ export default function HomePage() {
                 </div>
                 <div className="flex justify-between text-xs font-extrabold border-t border-dashed border-slate-300 pt-1.5">
                   <span>Pelunasan Biaya</span>
-                  <span className={notaBayarInfo.isLunas ? 'text-emerald-700' : 'text-slate-900'}>
+                  <span className={notaBayarInfo.isLunas ? 'text-slate-900' : 'text-slate-900'}>
                     {notaBayarInfo.isLunas
                       ? 'Rp 0 (LUNAS)'
                       : formatRupiah(notaBayarInfo.pelunasanBiaya)}
@@ -3357,7 +3406,7 @@ export default function HomePage() {
                 onClick={() => handleToggleLunasNota(notaDipilih)}
                 className={`text-xs font-semibold px-3 py-2 rounded-lg border ${
                   notaBayarInfo.isLunas
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                    ? 'bg-red-50 border-red-300 text-red-800 hover:bg-red-100'
                     : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
                 }`}
               >
