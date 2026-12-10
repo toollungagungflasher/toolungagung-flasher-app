@@ -3,6 +3,15 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
+const IDENTITAS_TOKO = {
+  nama: 'TOOLUNGAGUNG FLASHER',
+  subjudul1: 'Professional Smartphone Service',
+  subjudul2: 'iPhone & Android',
+  alamat:
+    'Jl. Raya Nrance, Ds. Nrance, Kec. Pakel, Kab. Tulungagung (Utara Pasar Ngrance -+ 50m)',
+  wa: 'WA +62 815-5370-4576',
+};
+
 const formatRupiah = (angka) =>
   new Intl.NumberFormat('id-ID', {
     style: 'currency',
@@ -131,16 +140,16 @@ const getStyleDotStatus = (status) => {
   }
 };
 
-const hitungBagiHasilServis = (biaya, modal) => {
-  const biayaAngka = Number(biaya || 0);
+const hitungBagiHasilServis = (biaya, modal, diskon = 0) => {
+  const biayaBersih = Math.max(0, Number(biaya || 0) - Number(diskon || 0));
   const modalAngka = Number(modal || 0);
-  const labaKotor = biayaAngka - modalAngka;
+  const labaKotor = biayaBersih - modalAngka;
   const admin5 = labaKotor * 0.05;
   const labaBersih = labaKotor - admin5;
   const teknisi40 = labaBersih * 0.4;
   const toko60 = labaBersih * 0.6;
   return {
-    biaya: biayaAngka,
+    biaya: biayaBersih,
     modal: modalAngka,
     labaKotor,
     admin5,
@@ -150,24 +159,24 @@ const hitungBagiHasilServis = (biaya, modal) => {
   };
 };
 
-const bacaMetaCancelLokal = () => {
+const bacaMetaLokal = (kunci) => {
   if (typeof window === 'undefined') return {};
   try {
-    return JSON.parse(localStorage.getItem('tfl_cancel_meta') || '{}');
+    return JSON.parse(localStorage.getItem(kunci) || '{}');
   } catch {
     return {};
   }
 };
 
-const simpanMetaCancelLokal = (servisId, dataMeta) => {
+const simpanMetaLokal = (kunci, servisId, dataMeta) => {
   if (typeof window === 'undefined' || !servisId) return;
   try {
-    const peta = bacaMetaCancelLokal();
+    const peta = bacaMetaLokal(kunci);
     peta[servisId] = {
       ...(peta[servisId] || {}),
       ...dataMeta,
     };
-    localStorage.setItem('tfl_cancel_meta', JSON.stringify(peta));
+    localStorage.setItem(kunci, JSON.stringify(peta));
   } catch {
     // Abaikan jika penyimpanan lokal penuh
   }
@@ -193,6 +202,60 @@ const isStatusCancelTerkait = (status) => {
   return st === 'Cancel Belum Diambil' || st === 'Cancel';
 };
 
+const evaluasiPembayaranNota = (item, petaBayar = {}) => {
+  const meta = petaBayar?.[item?.id] || {};
+  const biaya = Math.max(0, Number(item?.biaya ?? meta.biaya ?? 0));
+  const diskon = Math.max(0, Number(item?.diskon ?? meta.diskon ?? 0));
+  const dp = Math.max(0, Number(item?.dp ?? meta.dp ?? 0));
+  const totalBiaya = Math.max(0, biaya - diskon);
+  const statusBersih = normalisasiStatus(item?.status);
+
+  let isLunas = false;
+  if (statusBersih !== 'Cancel' && statusBersih !== 'Cancel Belum Diambil') {
+    if (typeof item?.is_lunas === 'boolean') {
+      isLunas = item.is_lunas;
+    } else if (typeof meta.is_lunas === 'boolean') {
+      isLunas = meta.is_lunas;
+    } else if (biaya > 0 && dp === 0) {
+      // Biaya sudah ditentukan dan pelanggan tidak DP -> lunas di awal
+      isLunas = true;
+    } else if (totalBiaya > 0 && dp >= totalBiaya) {
+      isLunas = true;
+    } else if (statusBersih === 'Diambil' && biaya > 0) {
+      isLunas = true;
+    }
+  }
+
+  const pelunasanBiaya = isLunas ? 0 : Math.max(0, totalBiaya - dp);
+
+  return {
+    biaya,
+    diskon,
+    totalBiaya,
+    dp,
+    pelunasanBiaya,
+    isLunas,
+  };
+};
+
+const bungkusTeksCanvas = (ctx, teks, maxLebar) => {
+  const kataList = String(teks || '').split(/\s+/).filter(Boolean);
+  const baris = [];
+  let barisSaatIni = '';
+
+  kataList.forEach((kata) => {
+    const calon = barisSaatIni ? `${barisSaatIni} ${kata}` : kata;
+    if (ctx.measureText(calon).width <= maxLebar) {
+      barisSaatIni = calon;
+    } else {
+      if (barisSaatIni) baris.push(barisSaatIni);
+      barisSaatIni = kata;
+    }
+  });
+  if (barisSaatIni) baris.push(barisSaatIni);
+  return baris.length > 0 ? baris : [''];
+};
+
 const OPSI_ALASAN_CANCEL = [
   'Harga tidak cocok / pelanggan batal',
   'Sparepart kosong / inden lama',
@@ -214,9 +277,12 @@ export default function HomePage() {
   const [pesanSukses, setPesanSukses] = useState('');
   const [notaDipilih, setNotaDipilih] = useState(null);
   const [petaMetaCancel, setPetaMetaCancel] = useState({});
+  const [petaBayar, setPetaBayar] = useState({});
 
   const [prosesModalItem, setProsesModalItem] = useState(null);
   const [biayaProsesInput, setBiayaProsesInput] = useState('');
+  const [dpProsesInput, setDpProsesInput] = useState('');
+  const [diskonProsesInput, setDiskonProsesInput] = useState('');
   const [modalProsesInput, setModalProsesInput] = useState('');
   const [teknisiProsesInput, setTeknisiProsesInput] = useState('');
 
@@ -239,6 +305,8 @@ export default function HomePage() {
 
   const [statusAwalServis, setStatusAwalServis] = useState('Konfirmasi');
   const [biayaAwalProses, setBiayaAwalProses] = useState('');
+  const [dpAwalProses, setDpAwalProses] = useState('');
+  const [diskonAwalProses, setDiskonAwalProses] = useState('');
   const [modalAwalProses, setModalAwalProses] = useState('');
   const [teknisiAwalProses, setTeknisiAwalProses] = useState('');
 
@@ -272,7 +340,8 @@ export default function HomePage() {
   const [nominalPengeluaranHarian, setNominalPengeluaranHarian] = useState('');
 
   useEffect(() => {
-    setPetaMetaCancel(bacaMetaCancelLokal());
+    setPetaMetaCancel(bacaMetaLokal('tfl_cancel_meta'));
+    setPetaBayar(bacaMetaLokal('tfl_bayar_meta'));
   }, []);
 
   useEffect(() => {
@@ -336,6 +405,17 @@ export default function HomePage() {
     setNotaDipilih(item);
   };
 
+  const simpanMetaBayar = (servisId, detailBayar) => {
+    simpanMetaLokal('tfl_bayar_meta', servisId, detailBayar);
+    setPetaBayar((prev) => ({
+      ...prev,
+      [servisId]: {
+        ...(prev[servisId] || {}),
+        ...detailBayar,
+      },
+    }));
+  };
+
   const handleLogin = async (e) => {
     e.preventDefault();
     setLoginError('');
@@ -376,39 +456,89 @@ export default function HomePage() {
     const keluhanFinal = kapitalkanAwalKata(keluhan.trim());
     const isLangsungProses = statusAwalServis === 'Proses';
     const biayaAwalAngka = isLangsungProses ? Math.max(0, Number(biayaAwalProses || 0)) : 0;
+    const dpAwalAngka = isLangsungProses ? Math.max(0, Number(dpAwalProses || 0)) : 0;
+    const diskonAwalAngka = isLangsungProses ? Math.max(0, Number(diskonAwalProses || 0)) : 0;
     const modalAwalAngka = isLangsungProses ? Math.max(0, Number(modalAwalProses || 0)) : 0;
     const teknisiAwalFinal = isLangsungProses
       ? kapitalkanAwalKata(teknisiAwalProses.trim()) || '-'
       : null;
 
-    const { data: servisBaru, error } = await supabase
+    const totalBiayaAwal = Math.max(0, biayaAwalAngka - diskonAwalAngka);
+    const isLunasAwal =
+      isLangsungProses &&
+      biayaAwalAngka > 0 &&
+      (dpAwalAngka === 0 || dpAwalAngka >= totalBiayaAwal);
+
+    const payloadInsert = {
+      no_nota: notaOtomatis,
+      nama_pelanggan: namaPelangganFinal,
+      no_wa: noWaServis.trim(),
+      member_id: memberTerpilih || null,
+      tipe_hp: tipeHpFinal,
+      keluhan: keluhanFinal,
+      admin_penerima: namaAdminFinal,
+      status: isLangsungProses ? 'Proses' : 'Konfirmasi',
+      biaya: biayaAwalAngka,
+      dp: dpAwalAngka,
+      diskon: diskonAwalAngka,
+      is_lunas: isLunasAwal,
+      modal: modalAwalAngka,
+      teknisi: teknisiAwalFinal,
+    };
+
+    let { data: servisBaru, error } = await supabase
       .from('servis')
-      .insert([
-        {
-          no_nota: notaOtomatis,
-          nama_pelanggan: namaPelangganFinal,
-          no_wa: noWaServis.trim(),
-          member_id: memberTerpilih || null,
-          tipe_hp: tipeHpFinal,
-          keluhan: keluhanFinal,
-          admin_penerima: namaAdminFinal,
-          status: isLangsungProses ? 'Proses' : 'Konfirmasi',
-          biaya: biayaAwalAngka,
-          modal: modalAwalAngka,
-          teknisi: teknisiAwalFinal,
-        },
-      ])
+      .insert([payloadInsert])
       .select()
       .single();
 
+    if (error) {
+      const fallbackRes = await supabase
+        .from('servis')
+        .insert([
+          {
+            no_nota: notaOtomatis,
+            nama_pelanggan: namaPelangganFinal,
+            no_wa: noWaServis.trim(),
+            member_id: memberTerpilih || null,
+            tipe_hp: tipeHpFinal,
+            keluhan: keluhanFinal,
+            admin_penerima: namaAdminFinal,
+            status: isLangsungProses ? 'Proses' : 'Konfirmasi',
+            biaya: biayaAwalAngka,
+            modal: modalAwalAngka,
+            teknisi: teknisiAwalFinal,
+          },
+        ])
+        .select()
+        .single();
+      servisBaru = fallbackRes.data;
+      error = fallbackRes.error;
+    }
+
     if (!error && servisBaru) {
-      if (isLangsungProses && biayaAwalAngka > 0) {
+      simpanMetaBayar(servisBaru.id, {
+        biaya: biayaAwalAngka,
+        dp: dpAwalAngka,
+        diskon: diskonAwalAngka,
+        is_lunas: isLunasAwal,
+      });
+
+      const nominalKasMasuk = isLangsungProses
+        ? dpAwalAngka > 0
+          ? dpAwalAngka
+          : totalBiayaAwal
+        : 0;
+
+      if (nominalKasMasuk > 0) {
         await supabase.from('keuangan').insert([
           {
             jenis: 'Pemasukan',
             kategori: 'Servis HP',
-            keterangan: `Nota ${notaOtomatis} - ${tipeHpFinal} (${namaPelangganFinal})`,
-            nominal: biayaAwalAngka,
+            keterangan: `Nota ${notaOtomatis} (${
+              dpAwalAngka > 0 && !isLunasAwal ? 'DP' : 'Pembayaran'
+            }) - ${tipeHpFinal} (${namaPelangganFinal})`,
+            nominal: nominalKasMasuk,
             servis_id: servisBaru.id,
           },
         ]);
@@ -421,8 +551,8 @@ export default function HomePage() {
             .from('vip_members')
             .update({
               poin: Number(m.poin || 0) + 1,
-              ...(isLangsungProses && biayaAwalAngka > 0
-                ? { total_transaksi: Number(m.total_transaksi || 0) + biayaAwalAngka }
+              ...(isLangsungProses && totalBiayaAwal > 0
+                ? { total_transaksi: Number(m.total_transaksi || 0) + totalBiayaAwal }
                 : {}),
             })
             .eq('id', m.id);
@@ -438,15 +568,22 @@ export default function HomePage() {
       setKeluhan('');
       setStatusAwalServis('Konfirmasi');
       setBiayaAwalProses('');
+      setDpAwalProses('');
+      setDiskonAwalProses('');
       setModalAwalProses('');
       setTeknisiAwalProses('');
       await muatSemuaData();
-      bukaNotaSaja(servisBaru);
+      bukaNotaSaja({
+        ...servisBaru,
+        dp: dpAwalAngka,
+        diskon: diskonAwalAngka,
+        is_lunas: isLunasAwal,
+      });
       tampilkanNotif(
         isLangsungProses
-          ? `Nota ${notaOtomatis} langsung berstatus "Proses" (Biaya: ${formatRupiah(
-              biayaAwalAngka
-            )}). Nota siap dikirim/dicetak.`
+          ? `Nota ${notaOtomatis} langsung berstatus "Proses" (${
+              isLunasAwal ? 'LUNAS' : `DP ${formatRupiah(dpAwalAngka)}`
+            }). Nota siap dikirim/dicetak.`
           : `Servis ${notaOtomatis} tersimpan. Nota langsung ditampilkan.`
       );
     }
@@ -464,7 +601,7 @@ export default function HomePage() {
           new Date().toISOString()
         : item?.cancel_at || petaMetaCancel?.[item?.id]?.cancel_at || null;
 
-    simpanMetaCancelLokal(item.id, {
+    simpanMetaLokal('tfl_cancel_meta', item.id, {
       ...(cancelAtFinal ? { cancel_at: cancelAtFinal } : {}),
       catatan_cancel: alasanBersih,
     });
@@ -480,6 +617,7 @@ export default function HomePage() {
     const payloadUtama = {
       status: statusBersih,
       catatan_cancel: alasanBersih,
+      is_lunas: false,
       ...(statusBersih === 'Cancel' ? { cancel_at: cancelAtFinal } : {}),
     };
 
@@ -499,6 +637,7 @@ export default function HomePage() {
       ...item,
       status: statusBersih,
       catatan_cancel: alasanBersih,
+      is_lunas: false,
       ...(statusBersih === 'Cancel' ? { cancel_at: cancelAtFinal } : {}),
     };
 
@@ -517,10 +656,13 @@ export default function HomePage() {
   const handleUbahStatusServis = async (item, statusBaru) => {
     const statusBersih = normalisasiStatus(statusBaru);
     const statusSaatIni = normalisasiStatus(item.status);
+    const infoBayarSaatIni = evaluasiPembayaranNota(item, petaBayar);
 
     if (statusBersih === 'Proses') {
       setProsesModalItem(item);
-      setBiayaProsesInput(item.biaya ? String(Number(item.biaya)) : '');
+      setBiayaProsesInput(infoBayarSaatIni.biaya ? String(infoBayarSaatIni.biaya) : '');
+      setDpProsesInput(infoBayarSaatIni.dp ? String(infoBayarSaatIni.dp) : '');
+      setDiskonProsesInput(infoBayarSaatIni.diskon ? String(infoBayarSaatIni.diskon) : '');
       setModalProsesInput(item.modal ? String(Number(item.modal)) : '');
       setTeknisiProsesInput(kapitalkanAwalKata(item.teknisi || ''));
       return;
@@ -556,9 +698,12 @@ export default function HomePage() {
       return;
     }
 
+    const lunasOtomatis =
+      statusBersih === 'Diambil' && infoBayarSaatIni.biaya > 0 ? true : infoBayarSaatIni.isLunas;
+
     const { error } = await supabase
       .from('servis')
-      .update({ status: statusBersih, cancel_at: null })
+      .update({ status: statusBersih, cancel_at: null, is_lunas: lunasOtomatis })
       .eq('id', item.id);
 
     if (error) {
@@ -572,10 +717,13 @@ export default function HomePage() {
       }
     }
 
+    simpanMetaBayar(item.id, { is_lunas: lunasOtomatis });
+
     const itemDiperbarui = {
       ...item,
       status: statusBersih,
       cancel_at: null,
+      is_lunas: lunasOtomatis,
     };
 
     setDaftarServis((prev) =>
@@ -626,67 +774,149 @@ export default function HomePage() {
     setSubmitting(true);
 
     const biayaDeal = Math.max(0, Number(biayaProsesInput || 0));
+    const dpAngka = Math.max(0, Number(dpProsesInput || 0));
+    const diskonAngka = Math.max(0, Number(diskonProsesInput || 0));
     const modalSparepart = Math.max(0, Number(modalProsesInput || 0));
     const teknisiFinal = kapitalkanAwalKata(teknisiProsesInput.trim()) || '-';
 
-    const { error } = await supabase
+    const totalBiayaSetelahDiskon = Math.max(0, biayaDeal - diskonAngka);
+    // Jika biaya sudah ditentukan dan tidak ada DP (dp === 0), langsung lunas di awal.
+    // Jika pelanggan memberikan DP (dp > 0), cek apakah DP sudah mencukupi total biaya.
+    const statusLunasBaru =
+      biayaDeal > 0 && (dpAngka === 0 || dpAngka >= totalBiayaSetelahDiskon);
+
+    const payloadProses = {
+      status: 'Proses',
+      biaya: biayaDeal,
+      dp: dpAngka,
+      diskon: diskonAngka,
+      is_lunas: statusLunasBaru,
+      modal: modalSparepart,
+      teknisi: teknisiFinal,
+      cancel_at: null,
+    };
+
+    let { error } = await supabase
       .from('servis')
-      .update({
-        status: 'Proses',
-        biaya: biayaDeal,
-        modal: modalSparepart,
-        teknisi: teknisiFinal,
-        cancel_at: null,
-      })
+      .update(payloadProses)
       .eq('id', prosesModalItem.id);
 
+    if (error) {
+      const retry = await supabase
+        .from('servis')
+        .update({
+          status: 'Proses',
+          biaya: biayaDeal,
+          modal: modalSparepart,
+          teknisi: teknisiFinal,
+        })
+        .eq('id', prosesModalItem.id);
+      error = retry.error;
+    }
+
     if (!error) {
+      simpanMetaBayar(prosesModalItem.id, {
+        biaya: biayaDeal,
+        dp: dpAngka,
+        diskon: diskonAngka,
+        is_lunas: statusLunasBaru,
+      });
+
       const sudahAdaKas = daftarKeuangan.some(
         (k) => k.servis_id === prosesModalItem.id && k.kategori === 'Servis HP'
       );
+      const nominalMasukKas = dpAngka > 0 ? dpAngka : totalBiayaSetelahDiskon;
 
-      if (biayaDeal > 0 && !sudahAdaKas) {
+      if (nominalMasukKas > 0 && !sudahAdaKas) {
         await supabase.from('keuangan').insert([
           {
             jenis: 'Pemasukan',
             kategori: 'Servis HP',
-            keterangan: `Nota ${prosesModalItem.no_nota} - ${prosesModalItem.tipe_hp} (${prosesModalItem.nama_pelanggan})`,
-            nominal: biayaDeal,
+            keterangan: `Nota ${prosesModalItem.no_nota} (${
+              dpAngka > 0 && !statusLunasBaru ? 'DP' : 'Lunas'
+            }) - ${prosesModalItem.tipe_hp} (${prosesModalItem.nama_pelanggan})`,
+            nominal: nominalMasukKas,
             servis_id: prosesModalItem.id,
           },
         ]);
       }
 
-      if (prosesModalItem.member_id && biayaDeal > 0) {
+      if (prosesModalItem.member_id && totalBiayaSetelahDiskon > 0) {
         const m = daftarMember.find((item) => item.id === prosesModalItem.member_id);
         if (m) {
           await supabase
             .from('vip_members')
             .update({
-              total_transaksi: Number(m.total_transaksi || 0) + biayaDeal,
+              total_transaksi: Number(m.total_transaksi || 0) + totalBiayaSetelahDiskon,
             })
             .eq('id', m.id);
         }
       }
 
       await muatSemuaData();
+      const itemProsesBaru = {
+        ...prosesModalItem,
+        status: 'Proses',
+        biaya: biayaDeal,
+        dp: dpAngka,
+        diskon: diskonAngka,
+        is_lunas: statusLunasBaru,
+        modal: modalSparepart,
+        teknisi: teknisiFinal,
+      };
       if (notaDipilih?.id === prosesModalItem.id) {
-        setNotaDipilih({
-          ...prosesModalItem,
-          status: 'Proses',
-          biaya: biayaDeal,
-          modal: modalSparepart,
-          teknisi: teknisiFinal,
-        });
+        setNotaDipilih(itemProsesBaru);
       }
       tampilkanNotif(
-        `Nota ${prosesModalItem.no_nota} masuk "Proses" (Biaya: ${formatRupiah(
-          biayaDeal
-        )}, Modal: ${formatRupiah(modalSparepart)}).`
+        `Nota ${prosesModalItem.no_nota} masuk "Proses" (${
+          statusLunasBaru
+            ? 'LUNAS'
+            : `DP ${formatRupiah(dpAngka)} • Sisa ${formatRupiah(
+                Math.max(0, totalBiayaSetelahDiskon - dpAngka)
+              )}`
+        }).`
       );
       setProsesModalItem(null);
     }
     setSubmitting(false);
+  };
+
+  const handleToggleLunasNota = async (item) => {
+    if (!item) return;
+    const bayarInfo = evaluasiPembayaranNota(item, petaBayar);
+    const statusLunasBaru = !bayarInfo.isLunas;
+
+    const { error } = await supabase
+      .from('servis')
+      .update({ is_lunas: statusLunasBaru })
+      .eq('id', item.id);
+
+    if (error) {
+      // Tetap simpan ke meta lokal jika kolom is_lunas belum ada di tabel
+    }
+
+    simpanMetaBayar(item.id, {
+      biaya: bayarInfo.biaya,
+      dp: bayarInfo.dp,
+      diskon: bayarInfo.diskon,
+      is_lunas: statusLunasBaru,
+    });
+
+    const itemDiperbarui = {
+      ...item,
+      is_lunas: statusLunasBaru,
+    };
+
+    setDaftarServis((prev) =>
+      prev.map((row) => (row.id === item.id ? itemDiperbarui : row))
+    );
+    setNotaDipilih(itemDiperbarui);
+    await muatSemuaData();
+    tampilkanNotif(
+      statusLunasBaru
+        ? `Nota ${item.no_nota} ditandai LUNAS.`
+        : `Status LUNAS pada nota ${item.no_nota} dibatalkan.`
+    );
   };
 
   const handleUpdateModalServis = async (item, modalBaru) => {
@@ -762,6 +992,7 @@ export default function HomePage() {
     const catatanCancel = isStatusCancelTerkait(item.status)
       ? getAlasanEfektifCancel(item, petaMetaCancel)
       : '';
+    const bayarInfo = evaluasiPembayaranNota(item, petaBayar);
 
     const barisInfo = [
       ['No. Nota', item.no_nota || '-'],
@@ -774,104 +1005,168 @@ export default function HomePage() {
       ...(item.teknisi ? [['Teknisi', item.teknisi]] : []),
     ];
 
-    const tinggi = 355 + barisInfo.length * 32 + (catatanCancel ? 66 : 0);
     const canvas = document.createElement('canvas');
-    canvas.width = 520;
-    canvas.height = tinggi;
-
+    canvas.width = 540;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
+
+    ctx.font = '12px sans-serif';
+    const barisAlamat = bungkusTeksCanvas(ctx, IDENTITAS_TOKO.alamat, canvas.width - 56);
+    const barisKeluhan = bungkusTeksCanvas(
+      ctx,
+      item.keluhan || '-',
+      canvas.width - 64
+    );
+
+    const tinggi =
+      152 +
+      barisAlamat.length * 16 +
+      barisInfo.length * 28 +
+      barisKeluhan.length * 20 +
+      (catatanCancel ? 60 : 0) +
+      195;
+
+    canvas.height = tinggi;
 
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, canvas.width, 84);
+    ctx.fillRect(0, 0, canvas.width, 134 + barisAlamat.length * 16);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 21px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('TOOLUNGAGUNG FLASHER', canvas.width / 2, 38);
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText(IDENTITAS_TOKO.nama, canvas.width / 2, 32);
 
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '600 13px sans-serif';
+    ctx.fillText(IDENTITAS_TOKO.subjudul1, canvas.width / 2, 54);
+
+    ctx.fillStyle = '#93c5fd';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(IDENTITAS_TOKO.subjudul2, canvas.width / 2, 74);
+
+    let yHeader = 96;
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = '13px sans-serif';
-    ctx.fillText('Professional Care iPhone & Android', canvas.width / 2, 62);
+    ctx.font = '11px sans-serif';
+    barisAlamat.forEach((baris) => {
+      ctx.fillText(baris, canvas.width / 2, yHeader);
+      yHeader += 16;
+    });
 
-    let y = 114;
+    ctx.fillStyle = '#34d399';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(IDENTITAS_TOKO.wa, canvas.width / 2, yHeader + 2);
+
+    let y = yHeader + 28;
     ctx.textAlign = 'left';
+
     barisInfo.forEach(([label, nilai]) => {
       ctx.fillStyle = '#64748b';
-      ctx.font = '600 14px sans-serif';
+      ctx.font = '600 13px sans-serif';
       ctx.fillText(label, 32, y);
 
       ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 14px sans-serif';
+      ctx.font = 'bold 13px sans-serif';
       ctx.textAlign = 'right';
       ctx.fillText(String(nilai), canvas.width - 32, y);
       ctx.textAlign = 'left';
 
-      y += 32;
+      y += 28;
     });
 
     ctx.strokeStyle = '#cbd5e1';
-    ctx.setLineDash([6, 6]);
+    ctx.setLineDash([5, 5]);
     ctx.beginPath();
-    ctx.moveTo(32, y - 4);
-    ctx.lineTo(canvas.width - 32, y - 4);
+    ctx.moveTo(32, y - 6);
+    ctx.lineTo(canvas.width - 32, y - 6);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    y += 20;
+    y += 14;
     ctx.fillStyle = '#64748b';
-    ctx.font = '600 13px sans-serif';
+    ctx.font = '600 12px sans-serif';
     ctx.fillText('Keluhan / Kerusakan:', 32, y);
 
-    y += 22;
+    y += 20;
     ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 15px sans-serif';
-    ctx.fillText(String(item.keluhan || '-').slice(0, 48), 32, y);
-
-    y += 28;
+    ctx.font = 'bold 14px sans-serif';
+    barisKeluhan.forEach((baris) => {
+      ctx.fillText(baris, 32, y);
+      y += 20;
+    });
 
     if (catatanCancel) {
+      y += 4;
       ctx.fillStyle = '#fff1f2';
-      ctx.fillRect(32, y - 10, canvas.width - 64, 46);
+      ctx.fillRect(32, y - 10, canvas.width - 64, 42);
       ctx.fillStyle = '#be123c';
       ctx.font = 'bold 12px sans-serif';
-      ctx.fillText('Catatan Cancel:', 44, y + 6);
-      ctx.fillStyle = '#881337';
-      ctx.font = '600 13px sans-serif';
-      ctx.fillText(catatanCancel.slice(0, 46), 44, y + 25);
-      y += 58;
+      ctx.fillText(`Catatan Cancel: ${catatanCancel.slice(0, 48)}`, 42, y + 14);
+      y += 46;
     }
 
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(32, y, canvas.width - 64, 54);
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(32, y);
+    ctx.lineTo(canvas.width - 32, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
 
-    ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 15px sans-serif';
-    ctx.fillText('TOTAL BIAYA', 46, y + 33);
+    y += 22;
 
-    ctx.fillStyle = '#059669';
-    ctx.font = 'bold 18px sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText(formatRupiah(item.biaya), canvas.width - 46, y + 34);
-    ctx.textAlign = 'left';
+    const rincianBawah = [
+      ['Biaya', formatRupiah(bayarInfo.biaya), false],
+      ['Diskon', `-${formatRupiah(bayarInfo.diskon)}`, false],
+      ['Total Biaya', formatRupiah(bayarInfo.totalBiaya), true],
+      ['DP', formatRupiah(bayarInfo.dp), false],
+      [
+        'Pelunasan Biaya',
+        bayarInfo.isLunas ? 'Rp 0 (LUNAS)' : formatRupiah(bayarInfo.pelunasanBiaya),
+        true,
+      ],
+    ];
 
-    y += 82;
+    rincianBawah.forEach(([label, nilai, tebal]) => {
+      ctx.fillStyle = tebal ? '#0f172a' : '#475569';
+      ctx.font = tebal ? 'bold 14px sans-serif' : '600 13px sans-serif';
+      ctx.fillText(label, 32, y);
+
+      ctx.fillStyle =
+        label === 'Pelunasan Biaya' && bayarInfo.isLunas ? '#059669' : '#0f172a';
+      ctx.font = tebal ? 'bold 15px sans-serif' : 'bold 13px sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(nilai, canvas.width - 32, y);
+      ctx.textAlign = 'left';
+
+      y += tebal ? 28 : 25;
+    });
+
+    if (bayarInfo.isLunas) {
+      ctx.save();
+      ctx.translate(canvas.width - 115, y - 46);
+      ctx.rotate(-0.18);
+      ctx.strokeStyle = '#059669';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.roundRect(-58, -19, 116, 38, 6);
+      ctx.stroke();
+
+      ctx.fillStyle = '#059669';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('LUNAS', 0, 7);
+      ctx.restore();
+    }
+
+    y += 14;
     ctx.fillStyle = '#64748b';
     ctx.font = '12px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(
-      'Simpan nota ini sebagai bukti pengambilan unit.',
-      canvas.width / 2,
-      y
-    );
-    ctx.fillText(
-      'Terima kasih atas kepercayaan Anda.',
-      canvas.width / 2,
-      y + 18
-    );
+    ctx.fillText('Simpan nota ini sebagai bukti pengambilan unit.', canvas.width / 2, y);
+    ctx.fillText('Terima kasih atas kepercayaan Anda.', canvas.width / 2, y + 18);
 
     const dataUrl = canvas.toDataURL('image/png');
     const link = document.createElement('a');
@@ -883,29 +1178,41 @@ export default function HomePage() {
 
   const buatCaptionKonfirmasiNota = (item) => {
     const statusBersih = normalisasiStatus(item?.status);
-    const biayaAngka = Number(item?.biaya || 0);
+    const bayarInfo = evaluasiPembayaranNota(item, petaBayar);
     const catatanCancel = isStatusCancelTerkait(statusBersih)
       ? getAlasanEfektifCancel(item, petaMetaCancel)
       : '';
 
-    const barisTambahan = [];
-    if (biayaAngka > 0) {
-      barisTambahan.push(`- Biaya Servis: *${formatRupiah(biayaAngka)}*`);
+    const barisPembayaran = [];
+    if (bayarInfo.biaya > 0) {
+      barisPembayaran.push(`- Biaya: *${formatRupiah(bayarInfo.biaya)}*`);
+      if (bayarInfo.diskon > 0) {
+        barisPembayaran.push(`- Diskon: *-${formatRupiah(bayarInfo.diskon)}*`);
+      }
+      barisPembayaran.push(`- Total Biaya: *${formatRupiah(bayarInfo.totalBiaya)}*`);
+      barisPembayaran.push(`- DP: *${formatRupiah(bayarInfo.dp)}*`);
+      barisPembayaran.push(
+        `- Pelunasan Biaya: *${
+          bayarInfo.isLunas
+            ? 'LUNAS'
+            : formatRupiah(bayarInfo.pelunasanBiaya)
+        }*`
+      );
     }
     if (catatanCancel) {
-      barisTambahan.push(`- Catatan: *${catatanCancel}*`);
+      barisPembayaran.push(`- Catatan: *${catatanCancel}*`);
     }
 
     return [
       `Halo Kak *${item?.nama_pelanggan || 'Kakak'}*!`,
       ``,
-      `Terima kasih telah mempercayakan unit *${item?.tipe_hp || 'HP Kakak'}* di *TOOLUNGAGUNG FLASHER*. Berikut rincian nota servis Kakak:`,
+      `Terima kasih telah mempercayakan unit *${item?.tipe_hp || 'HP Kakak'}* di *${IDENTITAS_TOKO.nama}* (${IDENTITAS_TOKO.subjudul2}). Berikut rincian nota servis Kakak:`,
       ``,
       `- No. Nota: *${item?.no_nota || '-'}*`,
       `- Tipe HP: *${item?.tipe_hp || '-'}*`,
       `- Keluhan: *${item?.keluhan || '-'}*`,
-      `- Status Saat Ini: *${statusBersih}*`,
-      ...barisTambahan,
+      `- Status Unit: *${statusBersih}*`,
+      ...barisPembayaran,
       ``,
       `Foto struk nota telah kami lampirkan/unduh sebagai bukti penerimaan unit.`,
       `Mohon konfirmasinya ya Kak. Terima kasih!`,
@@ -1176,10 +1483,13 @@ export default function HomePage() {
       getTanggalLokal(s.created_at) === tanggalRekap
   );
 
-  const barisServisHarian = servisDiambilHariIni.map((item) => ({
-    ...item,
-    ...hitungBagiHasilServis(item.biaya, item.modal),
-  }));
+  const barisServisHarian = servisDiambilHariIni.map((item) => {
+    const infoBayar = evaluasiPembayaranNota(item, petaBayar);
+    return {
+      ...item,
+      ...hitungBagiHasilServis(infoBayar.biaya, item.modal, infoBayar.diskon),
+    };
+  });
 
   const totalBiayaServisHarian = barisServisHarian.reduce((a, b) => a + b.biaya, 0);
   const totalModalServisHarian = barisServisHarian.reduce((a, b) => a + b.modal, 0);
@@ -1369,6 +1679,8 @@ export default function HomePage() {
       tampilkanNotif('Silakan gunakan tombol Kirim Teks ke WA.');
     }
   };
+
+  const notaBayarInfo = notaDipilih ? evaluasiPembayaranNota(notaDipilih, petaBayar) : null;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -1737,7 +2049,7 @@ export default function HomePage() {
               {statusAwalServis === 'Proses' && (
                 <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200 space-y-2.5">
                   <p className="text-[11px] font-bold text-blue-900">
-                    Detail Proses Langsung & Cetak Nota
+                    Detail Proses Langsung (Biaya, DP, Diskon & Nota)
                   </p>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1753,6 +2065,39 @@ export default function HomePage() {
                       className="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 text-sm"
                     />
                   </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        DP (Rp)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={dpAwalProses}
+                        onChange={(e) => setDpAwalProses(hanyaAngka(e.target.value))}
+                        placeholder="Kosongkan jika lunas awal"
+                        className="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Diskon (Rp)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={diskonAwalProses}
+                        onChange={(e) => setDiskonAwalProses(hanyaAngka(e.target.value))}
+                        placeholder="0"
+                        className="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-slate-600">
+                    {Number(biayaAwalProses || 0) > 0 && Number(dpAwalProses || 0) === 0
+                      ? 'Biaya terisi tanpa DP → otomatis berstatus LUNAS di awal.'
+                      : 'Jika DP diisi, sisa pelunasan dihitung dari Total Biaya dikurangi DP.'}
+                  </p>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Modal Sparepart (Rp)
@@ -1903,6 +2248,7 @@ export default function HomePage() {
                           <tbody className="divide-y divide-slate-100">
                             {kelompok.items.map((item) => {
                               const statusAktif = normalisasiStatus(item.status);
+                              const bayarRow = evaluasiPembayaranNota(item, petaBayar);
                               const tglCancelUnit =
                                 statusAktif === 'Cancel'
                                   ? getTanggalEfektifCancel(item, petaMetaCancel)
@@ -1962,15 +2308,25 @@ export default function HomePage() {
                                   </td>
                                   <td className="py-3 pr-3 text-xs">
                                     {statusAktif === 'Konfirmasi' &&
-                                    Number(item.biaya || 0) === 0 ? (
+                                    bayarRow.biaya === 0 ? (
                                       <span className="text-amber-700 font-semibold">
                                         Menunggu deal
                                       </span>
                                     ) : (
                                       <>
                                         <p className="font-bold text-slate-800">
-                                          {formatRupiah(item.biaya)}
+                                          {formatRupiah(bayarRow.totalBiaya)}
                                         </p>
+                                        {bayarRow.dp > 0 && (
+                                          <p className="text-[11px] text-blue-700 font-medium">
+                                            DP: {formatRupiah(bayarRow.dp)}
+                                          </p>
+                                        )}
+                                        {bayarRow.isLunas && (
+                                          <span className="inline-block mt-0.5 text-[10px] font-extrabold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">
+                                            LUNAS
+                                          </span>
+                                        )}
                                         <p className="text-slate-500">
                                           Modal: {formatRupiah(item.modal)}
                                         </p>
@@ -2767,7 +3123,7 @@ export default function HomePage() {
 
             <div className="p-5 space-y-3.5 text-sm">
               <p className="text-xs text-slate-600 bg-blue-50 border border-blue-200 rounded-lg p-3">
-                Pelanggan sudah deal lanjut servis. Masukkan biaya servis yang disepakati, biaya modal sparepart, serta nama teknisi.
+                Jika biaya diisi tanpa DP, nota otomatis berstatus <strong>LUNAS</strong> di awal. Jika pelanggan memberikan DP, isi nominalnya pada kolom <strong>DP</strong>.
               </p>
 
               <div>
@@ -2783,6 +3139,36 @@ export default function HomePage() {
                   placeholder="125000"
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    DP (Rp)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={dpProsesInput}
+                    onChange={(e) => setDpProsesInput(hanyaAngka(e.target.value))}
+                    placeholder="Kosongkan jika lunas awal"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Diskon (Rp)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={diskonProsesInput}
+                    onChange={(e) => setDiskonProsesInput(hanyaAngka(e.target.value))}
+                    placeholder="0"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                  />
+                </div>
               </div>
 
               <div>
@@ -2833,9 +3219,9 @@ export default function HomePage() {
         </div>
       )}
 
-      {notaDipilih && (
+      {notaDipilih && notaBayarInfo && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
             <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between no-print">
               <span className="text-sm font-bold">Pratinjau Struk Nota Servis</span>
               <button
@@ -2847,13 +3233,36 @@ export default function HomePage() {
               </button>
             </div>
 
-            <div id="area-cetak-nota" className="p-6 text-slate-900 font-mono text-xs space-y-3">
-              <div className="text-center border-b border-dashed border-slate-400 pb-3">
-                <p className="text-base font-extrabold tracking-wide">TOOLUNGAGUNG FLASHER</p>
-                <p className="text-[11px] text-slate-600">
-                  Professional Care iPhone & Android
+            <div
+              id="area-cetak-nota"
+              className="relative p-6 text-slate-900 font-mono text-xs space-y-3 overflow-y-auto"
+            >
+              {notaBayarInfo.isLunas && (
+                <div
+                  aria-label="Stempel Lunas"
+                  className="pointer-events-none select-none absolute right-6 bottom-24 z-10 border-4 border-emerald-600/80 text-emerald-700/90 font-sans font-black text-xl tracking-widest px-3 py-1 rounded-md -rotate-12 bg-white/75"
+                >
+                  LUNAS
+                </div>
+              )}
+
+              <div className="text-center border-b border-dashed border-slate-400 pb-3 space-y-1">
+                <p className="text-base font-extrabold tracking-wide">
+                  {IDENTITAS_TOKO.nama}
                 </p>
-                <p className="text-[11px] text-slate-500 mt-1">
+                <p className="text-[11px] font-semibold text-slate-700">
+                  {IDENTITAS_TOKO.subjudul1}
+                </p>
+                <p className="text-[11px] font-bold text-slate-800">
+                  {IDENTITAS_TOKO.subjudul2}
+                </p>
+                <p className="text-[10px] leading-relaxed text-slate-600 pt-0.5">
+                  {IDENTITAS_TOKO.alamat}
+                </p>
+                <p className="text-[11px] font-bold text-slate-800">
+                  {IDENTITAS_TOKO.wa}
+                </p>
+                <p className="text-[10px] text-slate-500 pt-0.5">
                   Tanggal: {formatTanggal(notaDipilih.created_at)}
                 </p>
               </div>
@@ -2881,7 +3290,10 @@ export default function HomePage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Status</span>
-                  <span className="font-bold">{notaDipilih.status}</span>
+                  <span className="font-bold">
+                    {notaDipilih.status}
+                    {notaBayarInfo.isLunas ? ' • LUNAS' : ''}
+                  </span>
                 </div>
                 {notaDipilih.teknisi && (
                   <div className="flex justify-between">
@@ -2906,9 +3318,31 @@ export default function HomePage() {
                   </div>
                 )}
 
-              <div className="flex justify-between items-center text-sm font-extrabold pt-1">
-                <span>TOTAL BIAYA</span>
-                <span>{formatRupiah(notaDipilih.biaya)}</span>
+              <div className="space-y-1.5 pt-1">
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Biaya</span>
+                  <span className="font-bold">{formatRupiah(notaBayarInfo.biaya)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Diskon</span>
+                  <span className="font-bold">-{formatRupiah(notaBayarInfo.diskon)}</span>
+                </div>
+                <div className="flex justify-between text-sm font-extrabold border-t border-slate-200 pt-1.5">
+                  <span>Total Biaya</span>
+                  <span>{formatRupiah(notaBayarInfo.totalBiaya)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">DP</span>
+                  <span className="font-bold">{formatRupiah(notaBayarInfo.dp)}</span>
+                </div>
+                <div className="flex justify-between text-xs font-extrabold border-t border-dashed border-slate-300 pt-1.5">
+                  <span>Pelunasan Biaya</span>
+                  <span className={notaBayarInfo.isLunas ? 'text-emerald-700' : 'text-slate-900'}>
+                    {notaBayarInfo.isLunas
+                      ? 'Rp 0 (LUNAS)'
+                      : formatRupiah(notaBayarInfo.pelunasanBiaya)}
+                  </span>
+                </div>
               </div>
 
               <div className="text-center text-[11px] text-slate-600 pt-2 border-t border-dashed border-slate-400 space-y-1">
@@ -2917,21 +3351,35 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap gap-2 justify-end no-print">
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap gap-2 justify-between items-center no-print">
               <button
                 type="button"
-                onClick={() => kirimFotoNotaDanCaptionWA(notaDipilih)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg"
+                onClick={() => handleToggleLunasNota(notaDipilih)}
+                className={`text-xs font-semibold px-3 py-2 rounded-lg border ${
+                  notaBayarInfo.isLunas
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                    : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+                }`}
               >
-                Kirim Foto & WA
+                {notaBayarInfo.isLunas ? 'Status: LUNAS (Klik Ubah)' : 'Tandai Lunas'}
               </button>
-              <button
-                type="button"
-                onClick={handleCetakNota}
-                className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-lg"
-              >
-                Cetak Nota
-              </button>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => kirimFotoNotaDanCaptionWA(notaDipilih)}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg"
+                >
+                  Kirim Foto & WA
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCetakNota}
+                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-lg"
+                >
+                  Cetak Nota
+                </button>
+              </div>
             </div>
           </div>
         </div>
