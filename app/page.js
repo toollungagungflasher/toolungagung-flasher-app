@@ -1065,7 +1065,6 @@ export default function HomePage() {
     const barisKeluhan = bungkusTeksCanvas(ctx, item.keluhan || '-', lebarKeluhan);
     const tinggiBlokKeluhan = Math.max(54, barisKeluhan.length * 20 + 24);
 
-    // Patokan di bawah alamat + Nomor WA sejajar di sampingnya -> tinggi header lebih ringkas
     const tinggiHeader = 114 + barisAlamat.length * 15;
     const tinggi =
       tinggiHeader +
@@ -1105,16 +1104,27 @@ export default function HomePage() {
       yHeader += 15;
     });
 
-    // Baris bawah alamat: Patokan di kiri & Nomor WA di kanan (sejajar)
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '11px sans-serif';
+    // Patokan & Nomor WA ditempatkan bersebelahan pas di bawah alamat
+    const fontPatokan = '11px sans-serif';
+    const fontWa = 'bold 11px sans-serif';
+    const spasiAntar = 12;
+
+    ctx.font = fontPatokan;
+    const lebarPatokan = ctx.measureText(IDENTITAS_TOKO.patokan).width;
+    ctx.font = fontWa;
+    const lebarWa = ctx.measureText(IDENTITAS_TOKO.wa).width;
+
+    const lebarGabungan = lebarPatokan + spasiAntar + lebarWa;
+    const xMulaiGabungan = Math.max(20, (canvas.width - lebarGabungan) / 2);
+
     ctx.textAlign = 'left';
-    ctx.fillText(IDENTITAS_TOKO.patokan, 32, yHeader + 2);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = fontPatokan;
+    ctx.fillText(IDENTITAS_TOKO.patokan, xMulaiGabungan, yHeader + 2);
 
     ctx.fillStyle = '#34d399';
-    ctx.font = 'bold 11px sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText(IDENTITAS_TOKO.wa, canvas.width - 32, yHeader + 2);
+    ctx.font = fontWa;
+    ctx.fillText(IDENTITAS_TOKO.wa, xMulaiGabungan + lebarPatokan + spasiAntar, yHeader + 2);
 
     let y = tinggiHeader + 24;
     ctx.textAlign = 'left';
@@ -3303,13 +3313,9 @@ export default function HomePage() {
                 <p className="text-[10px] leading-relaxed text-slate-600 pt-0.5">
                   {IDENTITAS_TOKO.alamat}
                 </p>
-                <div className="flex items-center justify-between gap-2 text-[10px] pt-0.5">
-                  <span className="text-slate-600 text-left">
-                    {IDENTITAS_TOKO.patokan}
-                  </span>
-                  <span className="font-bold text-slate-800 text-right shrink-0">
-                    {IDENTITAS_TOKO.wa}
-                  </span>
+                <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 text-[10px] pt-0.5">
+                  <span className="text-slate-600">{IDENTITAS_TOKO.patokan}</span>
+                  <span className="font-bold text-slate-800">{IDENTITAS_TOKO.wa}</span>
                 </div>
                 <p className="text-[10px] text-slate-500 pt-0.5">
                   Tanggal: {formatTanggal(notaDipilih.created_at)}
