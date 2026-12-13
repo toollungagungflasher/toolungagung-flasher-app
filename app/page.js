@@ -7,8 +7,8 @@ const IDENTITAS_TOKO = {
   nama: 'TOOLUNGAGUNG FLASHER',
   subjudul1: 'Professional Smartphone Service',
   subjudul2: 'iPhone & Android',
-  alamat:
-    'Jl. Raya Nrance, Ds. Nrance, Kec. Pakel, Kab. Tulungagung (Utara Pasar Ngrance -+ 50m)',
+  alamat: 'Jl. Raya Nrance, Ds. Nrance, Kec. Pakel, Kab. Tulungagung',
+  patokan: '(Utara Pasar Nrance -+50m)',
   wa: 'WA +62 815-5370-4576',
 };
 
@@ -1059,19 +1059,26 @@ export default function HomePage() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    ctx.font = '12px sans-serif';
+    ctx.font = '11px sans-serif';
     const barisAlamat = bungkusTeksCanvas(ctx, IDENTITAS_TOKO.alamat, canvas.width - 56);
     const lebarKeluhan = bayarInfo.isLunas ? canvas.width - 220 : canvas.width - 64;
     const barisKeluhan = bungkusTeksCanvas(ctx, item.keluhan || '-', lebarKeluhan);
     const tinggiBlokKeluhan = Math.max(54, barisKeluhan.length * 20 + 24);
 
+    // Hitung tinggi header gelap secara akurat agar tidak pernah menutupi baris No. Nota
+    const yAwalAlamat = 88;
+    const tinggiBarisAlamat = 16;
+    const ySetelahAlamat = yAwalAlamat + barisAlamat.length * tinggiBarisAlamat;
+    const yBarisPatokanWa = ySetelahAlamat + 4;
+    const tinggiHeader = yBarisPatokanWa + 22;
+
     const tinggi =
-      152 +
-      barisAlamat.length * 16 +
+      tinggiHeader +
+      28 +
       barisInfo.length * 28 +
       tinggiBlokKeluhan +
       (catatanCancel ? 60 : 0) +
-      185;
+      195;
 
     canvas.height = tinggi;
 
@@ -1080,34 +1087,53 @@ export default function HomePage() {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, canvas.width, 134 + barisAlamat.length * 16);
+    ctx.fillRect(0, 0, canvas.width, tinggiHeader);
 
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.font = 'bold 20px sans-serif';
-    ctx.fillText(IDENTITAS_TOKO.nama, canvas.width / 2, 32);
+    ctx.fillText(IDENTITAS_TOKO.nama, canvas.width / 2, 30);
 
     ctx.fillStyle = '#e2e8f0';
-    ctx.font = '600 13px sans-serif';
-    ctx.fillText(IDENTITAS_TOKO.subjudul1, canvas.width / 2, 54);
+    ctx.font = '600 12px sans-serif';
+    ctx.fillText(IDENTITAS_TOKO.subjudul1, canvas.width / 2, 50);
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = 'bold 12px sans-serif';
-    ctx.fillText(IDENTITAS_TOKO.subjudul2, canvas.width / 2, 74);
+    ctx.fillText(IDENTITAS_TOKO.subjudul2, canvas.width / 2, 68);
 
-    let yHeader = 96;
+    let yHeader = yAwalAlamat;
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '11px sans-serif';
     barisAlamat.forEach((baris) => {
       ctx.fillText(baris, canvas.width / 2, yHeader);
-      yHeader += 16;
+      yHeader += tinggiBarisAlamat;
     });
 
-    ctx.fillStyle = '#34d399';
-    ctx.font = 'bold 12px sans-serif';
-    ctx.fillText(IDENTITAS_TOKO.wa, canvas.width / 2, yHeader + 2);
+    // Patokan & Nomor WA ditempatkan bersebelahan pas di bawah alamat
+    const fontPatokan = '11px sans-serif';
+    const fontWa = 'bold 11px sans-serif';
+    const spasiAntar = 12;
 
-    let y = yHeader + 28;
+    ctx.font = fontPatokan;
+    const lebarPatokan = ctx.measureText(IDENTITAS_TOKO.patokan).width;
+    ctx.font = fontWa;
+    const lebarWa = ctx.measureText(IDENTITAS_TOKO.wa).width;
+
+    const lebarGabungan = lebarPatokan + spasiAntar + lebarWa;
+    const xMulaiGabungan = Math.max(20, (canvas.width - lebarGabungan) / 2);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = fontPatokan;
+    ctx.fillText(IDENTITAS_TOKO.patokan, xMulaiGabungan, yBarisPatokanWa);
+
+    ctx.fillStyle = '#34d399';
+    ctx.font = fontWa;
+    ctx.fillText(IDENTITAS_TOKO.wa, xMulaiGabungan + lebarPatokan + spasiAntar, yBarisPatokanWa);
+
+    // Mulai daftar info di area putih tepat di bawah header gelap
+    let y = tinggiHeader + 28;
     ctx.textAlign = 'left';
 
     barisInfo.forEach(([label, nilai]) => {
@@ -1727,6 +1753,47 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen flex flex-col">
+      {/* Pengaturan khusus kertas thermal 58mm (WOYA WP58D) */}
+      <style jsx global>{`
+        @media print {
+          @page {
+            size: 58mm auto;
+            margin: 0mm;
+          }
+          html,
+          body {
+            width: 58mm !important;
+            max-width: 58mm !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+          }
+          body * {
+            visibility: hidden;
+          }
+          #area-cetak-nota,
+          #area-cetak-nota * {
+            visibility: visible;
+          }
+          #area-cetak-nota {
+            position: fixed !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 58mm !important;
+            max-width: 58mm !important;
+            padding: 2mm 2.5mm 4mm 2.5mm !important;
+            margin: 0 !important;
+            background: #ffffff !important;
+            color: #000000 !important;
+            font-size: 9px !important;
+            line-height: 1.25 !important;
+            overflow: visible !important;
+            max-height: none !important;
+            box-shadow: none !important;
+          }
+        }
+      `}</style>
+
       <header className="bg-slate-900 text-white px-4 py-3.5 shadow no-print">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -3266,7 +3333,9 @@ export default function HomePage() {
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
             <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between no-print">
-              <span className="text-sm font-bold">Pratinjau Struk Nota Servis</span>
+              <span className="text-sm font-bold">
+                Pratinjau Struk Nota (Kertas 58mm)
+              </span>
               <button
                 type="button"
                 onClick={() => setNotaDipilih(null)}
@@ -3276,103 +3345,110 @@ export default function HomePage() {
               </button>
             </div>
 
-            {/* Pratinjau & cetak bersih tanpa watermark */}
+            {/* Pratinjau & cetak disesuaikan untuk kertas thermal 58mm (WOYA WP58D) */}
             <div
               id="area-cetak-nota"
-              className="bg-white p-6 text-slate-900 font-mono text-xs space-y-3 overflow-y-auto"
+              className="bg-white p-6 text-slate-900 font-mono text-xs space-y-3 print:space-y-1.5 overflow-y-auto"
             >
-              <div className="text-center border-b border-dashed border-slate-400 pb-3 space-y-1">
-                <p className="text-base font-extrabold tracking-wide">
+              <div className="text-center border-b border-dashed border-slate-400 pb-3 print:pb-1.5 space-y-1 print:space-y-0.5">
+                <p className="text-base print:text-[11px] font-extrabold tracking-wide leading-tight">
                   {IDENTITAS_TOKO.nama}
                 </p>
-                <p className="text-[11px] font-semibold text-slate-700">
+                <p className="text-[11px] print:text-[8.5px] font-semibold text-slate-700 print:text-black">
                   {IDENTITAS_TOKO.subjudul1}
                 </p>
-                <p className="text-[11px] font-bold text-slate-800">
+                <p className="text-[11px] print:text-[8.5px] font-bold text-slate-800 print:text-black">
                   {IDENTITAS_TOKO.subjudul2}
                 </p>
-                <p className="text-[10px] leading-relaxed text-slate-600 pt-0.5">
+                <p className="text-[10px] print:text-[8px] leading-snug text-slate-600 print:text-black pt-0.5">
                   {IDENTITAS_TOKO.alamat}
                 </p>
-                <p className="text-[11px] font-bold text-slate-800">
-                  {IDENTITAS_TOKO.wa}
-                </p>
-                <p className="text-[10px] text-slate-500 pt-0.5">
-                  Tanggal: {formatTanggal(notaDipilih.created_at)}
+                <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 text-[10px] print:text-[8px] pt-0.5">
+                  <span className="text-slate-600 print:text-black">
+                    {IDENTITAS_TOKO.patokan}
+                  </span>
+                  <span className="font-bold text-slate-800 print:text-black">
+                    {IDENTITAS_TOKO.wa}
+                  </span>
+                </div>
+                <p className="text-[10px] print:text-[8px] text-slate-500 print:text-black pt-0.5">
+                  Tgl: {formatTanggal(notaDipilih.created_at)}
                 </p>
               </div>
 
-              <div className="space-y-1.5 border-b border-dashed border-slate-400 pb-3">
-                <div className="flex justify-between">
-                  <span className="text-slate-600">No. Nota</span>
-                  <span className="font-bold">{notaDipilih.no_nota}</span>
+              <div className="space-y-1.5 print:space-y-1 border-b border-dashed border-slate-400 pb-3 print:pb-1.5 print:text-[8.5px]">
+                <div className="flex justify-between gap-1">
+                  <span className="text-slate-600 print:text-black shrink-0">No. Nota</span>
+                  <span className="font-bold text-right">{notaDipilih.no_nota}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Admin</span>
-                  <span className="font-bold">{notaDipilih.admin_penerima || '-'}</span>
+                <div className="flex justify-between gap-1">
+                  <span className="text-slate-600 print:text-black shrink-0">Admin</span>
+                  <span className="font-bold text-right">
+                    {notaDipilih.admin_penerima || '-'}
+                  </span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Pelanggan</span>
-                  <span className="font-bold">{notaDipilih.nama_pelanggan}</span>
+                <div className="flex justify-between gap-1">
+                  <span className="text-slate-600 print:text-black shrink-0">Pelanggan</span>
+                  <span className="font-bold text-right">{notaDipilih.nama_pelanggan}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">No. WA</span>
-                  <span>{notaDipilih.no_wa}</span>
+                <div className="flex justify-between gap-1">
+                  <span className="text-slate-600 print:text-black shrink-0">No. WA</span>
+                  <span className="text-right">{notaDipilih.no_wa}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Tipe HP</span>
-                  <span className="font-bold">{notaDipilih.tipe_hp}</span>
+                <div className="flex justify-between gap-1">
+                  <span className="text-slate-600 print:text-black shrink-0">Tipe HP</span>
+                  <span className="font-bold text-right">{notaDipilih.tipe_hp}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Status</span>
-                  <span className="font-bold">
+                <div className="flex justify-between gap-1">
+                  <span className="text-slate-600 print:text-black shrink-0">Status</span>
+                  <span className="font-bold text-right">
                     {notaDipilih.status}
                     {notaBayarInfo.isLunas ? ' • LUNAS' : ''}
                   </span>
                 </div>
                 {notaDipilih.teknisi && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Teknisi</span>
-                    <span className="font-bold">{notaDipilih.teknisi}</span>
+                  <div className="flex justify-between gap-1">
+                    <span className="text-slate-600 print:text-black shrink-0">Teknisi</span>
+                    <span className="font-bold text-right">{notaDipilih.teknisi}</span>
                   </div>
                 )}
               </div>
 
-              <div className="border-b border-dashed border-slate-400 pb-3 space-y-1">
-                <p className="text-slate-600">Keluhan / Kerusakan:</p>
+              <div className="border-b border-dashed border-slate-400 pb-3 print:pb-1.5 space-y-1 print:space-y-0.5 print:text-[8.5px]">
+                <p className="text-slate-600 print:text-black">Keluhan / Kerusakan:</p>
                 <p className="font-semibold break-words">{notaDipilih.keluhan}</p>
               </div>
 
               {isStatusCancelTerkait(notaDipilih.status) &&
                 getAlasanEfektifCancel(notaDipilih, petaMetaCancel) && (
-                  <div className="border-b border-dashed border-slate-400 pb-3 space-y-1">
-                    <p className="text-rose-700 font-bold">Catatan Cancel:</p>
-                    <p className="font-semibold text-rose-800">
+                  <div className="border-b border-dashed border-slate-400 pb-3 print:pb-1.5 space-y-1 print:space-y-0.5 print:text-[8.5px]">
+                    <p className="text-rose-700 print:text-black font-bold">Catatan Cancel:</p>
+                    <p className="font-semibold text-rose-800 print:text-black">
                       {getAlasanEfektifCancel(notaDipilih, petaMetaCancel)}
                     </p>
                   </div>
                 )}
 
-              <div className="space-y-1.5 pt-1">
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Biaya</span>
+              <div className="space-y-1.5 print:space-y-1 pt-1 print:pt-0.5 print:text-[8.5px]">
+                <div className="flex justify-between gap-1">
+                  <span className="text-slate-600 print:text-black">Biaya</span>
                   <span className="font-bold">{formatRupiah(notaBayarInfo.biaya)}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Diskon</span>
+                <div className="flex justify-between gap-1">
+                  <span className="text-slate-600 print:text-black">Diskon</span>
                   <span className="font-bold">-{formatRupiah(notaBayarInfo.diskon)}</span>
                 </div>
-                <div className="flex justify-between text-sm font-extrabold border-t border-slate-200 pt-1.5">
+                <div className="flex justify-between gap-1 text-sm print:text-[9.5px] font-extrabold border-t border-slate-200 print:border-black pt-1.5 print:pt-1">
                   <span>Total Biaya</span>
                   <span>{formatRupiah(notaBayarInfo.totalBiaya)}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">DP</span>
+                <div className="flex justify-between gap-1">
+                  <span className="text-slate-600 print:text-black">DP</span>
                   <span className="font-bold">{formatRupiah(notaBayarInfo.dp)}</span>
                 </div>
-                <div className="flex justify-between text-xs font-extrabold border-t border-dashed border-slate-300 pt-1.5">
-                  <span>Pelunasan Biaya</span>
-                  <span className={notaBayarInfo.isLunas ? 'text-slate-900' : 'text-slate-900'}>
+                <div className="flex justify-between gap-1 text-xs print:text-[9px] font-extrabold border-t border-dashed border-slate-300 print:border-black pt-1.5 print:pt-1">
+                  <span>Pelunasan</span>
+                  <span>
                     {notaBayarInfo.isLunas
                       ? 'Rp 0 (LUNAS)'
                       : formatRupiah(notaBayarInfo.pelunasanBiaya)}
@@ -3380,7 +3456,7 @@ export default function HomePage() {
                 </div>
               </div>
 
-              <div className="text-center text-[11px] text-slate-600 pt-2 border-t border-dashed border-slate-400 space-y-1">
+              <div className="text-center text-[11px] print:text-[8px] text-slate-600 print:text-black pt-2 print:pt-1.5 border-t border-dashed border-slate-400 space-y-1 print:space-y-0.5">
                 <p>Simpan nota ini sebagai bukti pengambilan unit.</p>
                 <p>Terima kasih atas kepercayaan Anda.</p>
               </div>
@@ -3412,7 +3488,7 @@ export default function HomePage() {
                   onClick={handleCetakNota}
                   className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-lg"
                 >
-                  Cetak Nota
+                  Cetak Nota (58mm)
                 </button>
               </div>
             </div>
