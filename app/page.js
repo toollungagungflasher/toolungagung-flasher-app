@@ -30,6 +30,68 @@ const formatTanggal = (isoString) => {
   });
 };
 
+const formatHariTanggalJamRealtime = (dateObj = new Date()) => {
+  const hariTanggal = dateObj.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+  const jamMenitDetik = dateObj
+    .toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    })
+    .replace(/\./g, ':');
+  return `${hariTanggal} • ${jamMenitDetik} WIB`;
+};
+
+const deteksiInfoPerangkat = () => {
+  if (typeof navigator === 'undefined') {
+    return {
+      deviceLabel: 'Perangkat Tidak Dikenal',
+      userAgent: '',
+    };
+  }
+
+  const ua = String(navigator.userAgent || '');
+  let os = 'Perangkat Lain';
+  if (/android/i.test(ua)) {
+    const matchAndroid = ua.match(/Android\s+([\d.]+)/i);
+    os = matchAndroid ? `Android ${matchAndroid[1]}` : 'Android HP';
+  } else if (/iphone/i.test(ua)) {
+    os = 'iPhone (iOS)';
+  } else if (/ipad/i.test(ua)) {
+    os = 'iPad (iPadOS)';
+  } else if (/windows/i.test(ua)) {
+    os = 'Windows PC';
+  } else if (/mac os x|macintosh/i.test(ua)) {
+    os = 'Mac';
+  } else if (/linux/i.test(ua)) {
+    os = 'Linux';
+  }
+
+  let browser = 'Browser';
+  if (/edg\//i.test(ua)) {
+    browser = 'Edge';
+  } else if (/opr\//i.test(ua) || /opera/i.test(ua)) {
+    browser = 'Opera';
+  } else if (/chrome\//i.test(ua) && !/chromium/i.test(ua)) {
+    browser = 'Chrome';
+  } else if (/firefox\//i.test(ua)) {
+    browser = 'Firefox';
+  } else if (/safari/i.test(ua) && !/chrome/i.test(ua)) {
+    browser = 'Safari';
+  }
+
+  return {
+    deviceLabel: `${os} • ${browser}`,
+    userAgent: ua.slice(0, 240),
+  };
+};
+
 const formatWA = (no) => {
   let bersih = String(no || '').replace(/[^0-9]/g, '');
   if (bersih.startsWith('0')) bersih = '62' + bersih.slice(1);
@@ -255,7 +317,6 @@ const bungkusTeksCanvas = (ctx, teks, maxLebar) => {
   return baris.length > 0 ? baris : [''];
 };
 
-// Stempel merah berbercak miring khusus untuk gambar .png yang dikirim ke WhatsApp
 const gambarStempelMerahBerbercakCanvas = (ctx, pusatX, pusatY, sudutRad = -0.21) => {
   ctx.save();
   ctx.translate(pusatX, pusatY);
@@ -322,6 +383,7 @@ export default function HomePage() {
   const [user, setUser] = useState(null);
   const [profil, setProfil] = useState(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
+  const [waktuSekarang, setWaktuSekarang] = useState(() => new Date());
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -333,6 +395,8 @@ export default function HomePage() {
   const [notaDipilih, setNotaDipilih] = useState(null);
   const [petaMetaCancel, setPetaMetaCancel] = useState({});
   const [petaBayar, setPetaBayar] = useState({});
+  const [riwayatPerangkat, setRiwayatPerangkat] = useState([]);
+  const [statusLogPerangkat, setStatusLogPerangkat] = useState('');
 
   const [prosesModalItem, setProsesModalItem] = useState(null);
   const [biayaProsesInput, setBiayaProsesInput] = useState('');
@@ -350,8 +414,8 @@ export default function HomePage() {
   const [daftarKeuangan, setDaftarKeuangan] = useState([]);
   const [daftarRekapHarian, setDaftarRekapHarian] = useState([]);
 
-  const tanggalHariIni = getTanggalLokal();
-  const bulanBerjalan = getBulanLokal();
+  const tanggalHariIni = getTanggalLokal(waktuSekarang);
+  const bulanBerjalan = getBulanLokal(waktuSekarang);
   const [bulanPantau, setBulanPantau] = useState(bulanBerjalan);
   const [bukaRiwayatBulanan, setBukaRiwayatBulanan] = useState(false);
 
@@ -395,6 +459,13 @@ export default function HomePage() {
   const [nominalPengeluaranHarian, setNominalPengeluaranHarian] = useState('');
 
   useEffect(() => {
+    const timer = setInterval(() => {
+      setWaktuSekarang(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     setPetaMetaCancel(bacaMetaLokal('tfl_cancel_meta'));
     setPetaBayar(bacaMetaLokal('tfl_bayar_meta'));
   }, []);
@@ -405,8 +476,9 @@ export default function HomePage() {
       const currentUser = data?.session?.user || null;
       setUser(currentUser);
       if (currentUser) {
-        await ambilProfil(currentUser.id);
-        await muatSemuaData();
+        const profilData = await ambilProfil(currentUser.id);
+        await catatPerangkatLogin(currentUser, profilData, false);
+        await muatSemuaData(profilData);
       }
       setLoadingAuth(false);
     };
@@ -416,10 +488,11 @@ export default function HomePage() {
       const currentUser = session?.user || null;
       setUser(currentUser);
       if (currentUser) {
-        await ambilProfil(currentUser.id);
-        await muatSemuaData();
+        const profilData = await ambilProfil(currentUser.id);
+        await muatSemuaData(profilData);
       } else {
         setProfil(null);
+        setRiwayatPerangkat([]);
       }
     });
 
@@ -434,9 +507,70 @@ export default function HomePage() {
       .single();
     const profilFinal = data || { nama_lengkap: 'Staff Toko', role: 'kasir' };
     setProfil(profilFinal);
+    return profilFinal;
   };
 
-  const muatSemuaData = async () => {
+  const catatPerangkatLogin = async (authUser, profilData, updateLoginTime = true) => {
+    if (!authUser?.id) return;
+    const infoDevice = deteksiInfoPerangkat();
+    const sekarangIso = new Date().toISOString();
+    const roleFinal = profilData?.role || 'kasir';
+    const namaFinal = profilData?.nama_lengkap || authUser.email || 'Staff Toko';
+
+    const { data: sudahAda } = await supabase
+      .from('device_login_logs')
+      .select('id, login_at')
+      .eq('user_id', authUser.id)
+      .eq('device_label', infoDevice.deviceLabel)
+      .maybeSingle();
+
+    if (sudahAda?.id) {
+      const { error } = await supabase
+        .from('device_login_logs')
+        .update({
+          email: authUser.email || '',
+          nama_login: namaFinal,
+          role: roleFinal,
+          user_agent: infoDevice.userAgent,
+          last_active_at: sekarangIso,
+          ...(updateLoginTime ? { login_at: sekarangIso } : {}),
+        })
+        .eq('id', sudahAda.id);
+
+      if (error) {
+        setStatusLogPerangkat(
+          'Tabel device_login_logs belum dibuat atau kebijakan RLS belum dijalankan.'
+        );
+      } else {
+        setStatusLogPerangkat('');
+      }
+      return;
+    }
+
+    const { error } = await supabase.from('device_login_logs').insert([
+      {
+        user_id: authUser.id,
+        email: authUser.email || '',
+        nama_login: namaFinal,
+        role: roleFinal,
+        device_label: infoDevice.deviceLabel,
+        user_agent: infoDevice.userAgent,
+        login_at: sekarangIso,
+        last_active_at: sekarangIso,
+      },
+    ]);
+
+    if (error) {
+      setStatusLogPerangkat(
+        'Tabel device_login_logs belum dibuat atau kebijakan RLS belum dijalankan.'
+      );
+    } else {
+      setStatusLogPerangkat('');
+    }
+  };
+
+  const muatSemuaData = async (profilAktif = profil) => {
+    const isOwnerAktif = profilAktif?.role === 'pemilik';
     const [resServis, resMember, resKeuangan, resRekap] = await Promise.all([
       supabase.from('servis').select('*').order('created_at', { ascending: false }),
       supabase.from('vip_members').select('*').order('created_at', { ascending: false }),
@@ -447,6 +581,22 @@ export default function HomePage() {
     if (resMember.data) setDaftarMember(resMember.data);
     if (resKeuangan.data) setDaftarKeuangan(resKeuangan.data);
     if (resRekap.data) setDaftarRekapHarian(resRekap.data);
+
+    if (isOwnerAktif) {
+      const { data: logsData, error: logsError } = await supabase
+        .from('device_login_logs')
+        .select('*')
+        .order('last_active_at', { ascending: false });
+
+      if (logsError) {
+        setStatusLogPerangkat(
+          'Belum bisa memuat riwayat perangkat. Jalankan skrip SQL device_login_logs di Supabase.'
+        );
+      } else {
+        setRiwayatPerangkat(logsData || []);
+        setStatusLogPerangkat('');
+      }
+    }
   };
 
   const tampilkanNotif = (teks) => {
@@ -475,14 +625,23 @@ export default function HomePage() {
     e.preventDefault();
     setLoginError('');
     setSubmitting(true);
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
     });
-    setSubmitting(false);
     if (error) {
+      setSubmitting(false);
       setLoginError('Email atau password salah. Periksa kembali akun di Supabase.');
+      return;
     }
+
+    const loggedUser = data?.user || null;
+    if (loggedUser) {
+      const profilData = await ambilProfil(loggedUser.id);
+      await catatPerangkatLogin(loggedUser, profilData, true);
+      await muatSemuaData(profilData);
+    }
+    setSubmitting(false);
   };
 
   const handleLogout = async () => {
@@ -1065,7 +1224,6 @@ export default function HomePage() {
     const barisKeluhan = bungkusTeksCanvas(ctx, item.keluhan || '-', lebarKeluhan);
     const tinggiBlokKeluhan = Math.max(54, barisKeluhan.length * 20 + 24);
 
-    // Hitung tinggi header gelap secara akurat agar tidak pernah menutupi baris No. Nota
     const yAwalAlamat = 88;
     const tinggiBarisAlamat = 16;
     const ySetelahAlamat = yAwalAlamat + barisAlamat.length * tinggiBarisAlamat;
@@ -1082,7 +1240,6 @@ export default function HomePage() {
 
     canvas.height = tinggi;
 
-    // Latar polos tanpa watermark agar tetap bersih
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -1110,7 +1267,6 @@ export default function HomePage() {
       yHeader += tinggiBarisAlamat;
     });
 
-    // Patokan & Nomor WA ditempatkan bersebelahan pas di bawah alamat
     const fontPatokan = '11px sans-serif';
     const fontWa = 'bold 11px sans-serif';
     const spasiAntar = 12;
@@ -1132,7 +1288,6 @@ export default function HomePage() {
     ctx.font = fontWa;
     ctx.fillText(IDENTITAS_TOKO.wa, xMulaiGabungan + lebarPatokan + spasiAntar, yBarisPatokanWa);
 
-    // Mulai daftar info di area putih tepat di bawah header gelap
     let y = tinggiHeader + 28;
     ctx.textAlign = 'left';
 
@@ -1171,7 +1326,6 @@ export default function HomePage() {
       yTeksKeluhan += 20;
     });
 
-    // Stempel merah miring berbercak pada gambar .png yang dikirim ke WhatsApp
     if (bayarInfo.isLunas) {
       gambarStempelMerahBerbercakCanvas(
         ctx,
@@ -1387,6 +1541,9 @@ export default function HomePage() {
             <h1 className="text-2xl font-extrabold text-slate-900">
               TOOLUNGAGUNG FLASHER
             </h1>
+            <p className="text-xs font-semibold text-blue-700 mt-1.5 tabular-nums">
+              {formatHariTanggalJamRealtime(waktuSekarang)}
+            </p>
             <p className="text-sm text-slate-500 mt-1">
               Masuk menggunakan akun Pemilik Toko atau Kasir
             </p>
@@ -1753,7 +1910,6 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Pengaturan khusus kertas thermal 58mm (WOYA WP58D) */}
       <style jsx global>{`
         @media print {
           @page {
@@ -1816,12 +1972,17 @@ export default function HomePage() {
             </p>
           </div>
 
-          <button
-            onClick={handleLogout}
-            className="bg-slate-800 hover:bg-slate-700 text-xs font-semibold px-3.5 py-2 rounded-lg border border-slate-700"
-          >
-            Keluar
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="bg-slate-800/90 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-300 tabular-nums">
+              {formatHariTanggalJamRealtime(waktuSekarang)}
+            </div>
+            <button
+              onClick={handleLogout}
+              className="bg-slate-800 hover:bg-slate-700 text-xs font-semibold px-3.5 py-2 rounded-lg border border-slate-700"
+            >
+              Keluar
+            </button>
+          </div>
         </div>
       </header>
 
@@ -2027,7 +2188,100 @@ export default function HomePage() {
           >
             Keuangan & Kasir (POS)
           </button>
+          {isPemilik && (
+            <button
+              onClick={() => setMenuAktif('perangkat_login')}
+              className={`px-4 py-2 rounded-lg text-sm font-semibold ${
+                menuAktif === 'perangkat_login'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-white text-slate-700 border border-slate-200'
+              }`}
+            >
+              Perangkat Login ({riwayatPerangkat.length})
+            </button>
+          )}
         </div>
+
+        {menuAktif === 'perangkat_login' && isPemilik && (
+          <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Riwayat Perangkat & Login Akun Kasir / Staff
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Memantau perangkat/HP dan browser yang dipakai masuk ke akun aplikasi. Jika ada HP tidak dikenal, ganti password akun kasir di Supabase Auth.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => muatSemuaData(profil)}
+                className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-lg"
+              >
+                Refresh Daftar Perangkat
+              </button>
+            </div>
+
+            {statusLogPerangkat && (
+              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+                {statusLogPerangkat}
+              </div>
+            )}
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500 uppercase">
+                    <th className="py-2.5 pr-3">Akun & Role</th>
+                    <th className="py-2.5 pr-3">Perangkat / Browser</th>
+                    <th className="py-2.5 pr-3">Login Terakhir</th>
+                    <th className="py-2.5">Aktivitas Terakhir</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {riwayatPerangkat.map((log) => (
+                    <tr key={log.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 pr-3">
+                        <p className="font-bold text-slate-900">
+                          {log.nama_login || log.email || '-'}
+                        </p>
+                        <p className="text-[11px] text-slate-500">{log.email}</p>
+                        <span
+                          className={`inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
+                            log.role === 'pemilik'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-emerald-100 text-emerald-800'
+                          }`}
+                        >
+                          {log.role || 'kasir'}
+                        </span>
+                      </td>
+                      <td className="py-3 pr-3">
+                        <p className="font-bold text-slate-800">{log.device_label}</p>
+                        <p className="text-[10px] text-slate-400 break-all max-w-md mt-0.5">
+                          {log.user_agent || '-'}
+                        </p>
+                      </td>
+                      <td className="py-3 pr-3 text-slate-700 font-medium whitespace-nowrap">
+                        {formatTanggal(log.login_at)}
+                      </td>
+                      <td className="py-3 text-slate-700 font-semibold whitespace-nowrap">
+                        {formatTanggal(log.last_active_at)}
+                      </td>
+                    </tr>
+                  ))}
+                  {riwayatPerangkat.length === 0 && (
+                    <tr>
+                      <td colSpan="4" className="py-6 text-center text-slate-400">
+                        Belum ada riwayat perangkat login tercatat.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {menuAktif === 'servis' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -2677,7 +2931,7 @@ export default function HomePage() {
                   {barisServisHarian.length === 0 && (
                     <tr>
                       <td colSpan="9" className="py-5 text-center text-slate-400">
-                        Belum ada servis berstatus "Diambil" pada tanggal {tanggalRekap}.
+                        Belum ada servis berstatus &quot;Diambil&quot; pada tanggal {tanggalRekap}.
                       </td>
                     </tr>
                   )}
@@ -3137,7 +3391,7 @@ export default function HomePage() {
                 {statusCancelTarget === 'Cancel' ? (
                   <>
                     Unit akan dicatat berstatus <strong>Cancel</strong> pada tanggal hari ini (
-                    <strong>{getTanggalLokal()}</strong>). Catatan ini juga akan tetap dipakai jika unit sebelumnya berstatus <strong>Cancel Belum Diambil</strong>.
+                    <strong>{getTanggalLokal(waktuSekarang)}</strong>). Catatan ini juga akan tetap dipakai jika unit sebelumnya berstatus <strong>Cancel Belum Diambil</strong>.
                   </>
                 ) : (
                   <>
@@ -3345,7 +3599,6 @@ export default function HomePage() {
               </button>
             </div>
 
-            {/* Pratinjau & cetak disesuaikan untuk kertas thermal 58mm (WOYA WP58D) */}
             <div
               id="area-cetak-nota"
               className="bg-white p-6 text-slate-900 font-mono text-xs space-y-3 print:space-y-1.5 overflow-y-auto"
