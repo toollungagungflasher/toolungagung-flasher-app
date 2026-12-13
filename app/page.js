@@ -391,6 +391,7 @@ export default function HomePage() {
   const [submitting, setSubmitting] = useState(false);
 
   const [menuAktif, setMenuAktif] = useState('servis');
+  const [filterStatusPemilik, setFilterStatusPemilik] = useState('');
   const [pesanSukses, setPesanSukses] = useState('');
   const [notaDipilih, setNotaDipilih] = useState(null);
   const [petaMetaCancel, setPetaMetaCancel] = useState({});
@@ -493,6 +494,7 @@ export default function HomePage() {
       } else {
         setProfil(null);
         setRiwayatPerangkat([]);
+        setFilterStatusPemilik('');
       }
     });
 
@@ -602,6 +604,12 @@ export default function HomePage() {
   const tampilkanNotif = (teks) => {
     setPesanSukses(teks);
     setTimeout(() => setPesanSukses(''), 4000);
+  };
+
+  const handleKlikKartuStatusPemilik = (statusTarget) => {
+    if (!isPemilik) return;
+    setMenuAktif('servis');
+    setFilterStatusPemilik((prev) => (prev === statusTarget ? '' : statusTarget));
   };
 
   const bukaNotaSaja = (item) => {
@@ -1646,6 +1654,11 @@ export default function HomePage() {
   const selisihDiambil = jumlahDiambilBulanDipilih - jumlahDiambilBulanLalu;
   const selisihCancel = jumlahCancelBulanDipilih - jumlahCancelBulanLalu;
 
+  const jumlahHpMasukBulanIni = daftarServis.filter(
+    (s) => getBulanLokal(s.created_at) === bulanPantau
+  ).length;
+  const jumlahHpKeluarBulanIni = jumlahDiambilBulanDipilih + jumlahCancelBulanDipilih;
+
   const petaBulanan = {};
   daftarServis.forEach((s) => {
     const st = normalisasiStatus(s.status);
@@ -1670,9 +1683,23 @@ export default function HomePage() {
     b.bulan.localeCompare(a.bulan)
   );
 
+  const filterStatusAktif = isPemilik ? filterStatusPemilik : '';
+
   const servisTersaring = daftarServis.filter((s) => {
-    if (tampilkanSemuaTanggal) return true;
     const st = normalisasiStatus(s.status);
+
+    if (filterStatusAktif) {
+      if (st !== filterStatusAktif) return false;
+      if (filterStatusAktif === 'Diambil') {
+        return getBulanLokal(s.created_at) === bulanPantau;
+      }
+      if (filterStatusAktif === 'Cancel') {
+        return getBulanLokal(getTanggalEfektifCancel(s, petaMetaCancel)) === bulanPantau;
+      }
+      return true;
+    }
+
+    if (tampilkanSemuaTanggal) return true;
     if (st === 'Cancel') {
       return getTanggalEfektifCancel(s, petaMetaCancel) === tanggalFilterServis;
     }
@@ -1994,59 +2021,165 @@ export default function HomePage() {
         )}
 
         <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {bulanPantau !== bulanBerjalan && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {isPemilik ? (
+              <p className="text-[11px] font-medium text-slate-600">
+                Pemilik: Klik kartu <strong>Diambil</strong>, <strong>Cancel</strong>, atau status lainnya untuk melihat rincian unit HP masuk & keluar.
+              </p>
+            ) : (
+              <span />
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
+              {bulanPantau !== bulanBerjalan && (
+                <button
+                  type="button"
+                  onClick={() => setBulanPantau(bulanBerjalan)}
+                  className="text-blue-600 text-xs font-semibold hover:underline"
+                >
+                  Kembali ke bulan ini
+                </button>
+              )}
+              <input
+                type="month"
+                value={bulanPantau}
+                onChange={(e) => setBulanPantau(e.target.value || bulanBerjalan)}
+                aria-label="Pilih bulan evaluasi Diambil dan Cancel"
+                className="border border-slate-300 bg-white rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-800"
+              />
               <button
                 type="button"
-                onClick={() => setBulanPantau(bulanBerjalan)}
-                className="text-blue-600 text-xs font-semibold hover:underline"
+                onClick={() => setBukaRiwayatBulanan((prev) => !prev)}
+                className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold px-3 py-1 rounded-lg text-xs"
               >
-                Kembali ke bulan ini
+                {bukaRiwayatBulanan ? 'Tutup Perbandingan Bulanan' : 'Bandingkan Antarbulan'}
               </button>
-            )}
-            <input
-              type="month"
-              value={bulanPantau}
-              onChange={(e) => setBulanPantau(e.target.value || bulanBerjalan)}
-              aria-label="Pilih bulan evaluasi Diambil dan Cancel"
-              className="border border-slate-300 bg-white rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-800"
-            />
-            <button
-              type="button"
-              onClick={() => setBukaRiwayatBulanan((prev) => !prev)}
-              className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold px-3 py-1 rounded-lg text-xs"
-            >
-              {bukaRiwayatBulanan ? 'Tutup Perbandingan Bulanan' : 'Bandingkan Antarbulan'}
-            </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <div className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200">
-              <p className="text-xs text-amber-700 font-semibold">Konfirmasi</p>
+            <div
+              role={isPemilik ? 'button' : undefined}
+              tabIndex={isPemilik ? 0 : undefined}
+              onClick={() => handleKlikKartuStatusPemilik('Konfirmasi')}
+              onKeyDown={(e) => {
+                if (isPemilik && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  handleKlikKartuStatusPemilik('Konfirmasi');
+                }
+              }}
+              className={`bg-white p-3.5 rounded-xl shadow-sm border transition ${
+                isPemilik
+                  ? filterStatusAktif === 'Konfirmasi'
+                    ? 'border-amber-500 ring-2 ring-amber-300 cursor-pointer'
+                    : 'border-slate-200 hover:border-amber-400 cursor-pointer'
+                  : 'border-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-xs text-amber-700 font-semibold">Konfirmasi</p>
+                {isPemilik && (
+                  <span className="text-[10px] font-semibold text-amber-700 underline">
+                    Lihat
+                  </span>
+                )}
+              </div>
               <p className="text-xl font-extrabold text-amber-600 mt-1">
                 {jumlahKonfirmasi} Unit
               </p>
               <p className="text-[10px] text-slate-400 mt-0.5">Di konter (kumulatif)</p>
             </div>
 
-            <div className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200">
-              <p className="text-xs text-blue-700 font-semibold">Proses</p>
+            <div
+              role={isPemilik ? 'button' : undefined}
+              tabIndex={isPemilik ? 0 : undefined}
+              onClick={() => handleKlikKartuStatusPemilik('Proses')}
+              onKeyDown={(e) => {
+                if (isPemilik && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  handleKlikKartuStatusPemilik('Proses');
+                }
+              }}
+              className={`bg-white p-3.5 rounded-xl shadow-sm border transition ${
+                isPemilik
+                  ? filterStatusAktif === 'Proses'
+                    ? 'border-blue-600 ring-2 ring-blue-300 cursor-pointer'
+                    : 'border-slate-200 hover:border-blue-400 cursor-pointer'
+                  : 'border-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-xs text-blue-700 font-semibold">Proses</p>
+                {isPemilik && (
+                  <span className="text-[10px] font-semibold text-blue-700 underline">
+                    Lihat
+                  </span>
+                )}
+              </div>
               <p className="text-xl font-extrabold text-blue-600 mt-1">
                 {jumlahProses} Unit
               </p>
               <p className="text-[10px] text-slate-400 mt-0.5">Di konter (kumulatif)</p>
             </div>
 
-            <div className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200">
-              <p className="text-xs text-emerald-700 font-semibold">Selesai</p>
+            <div
+              role={isPemilik ? 'button' : undefined}
+              tabIndex={isPemilik ? 0 : undefined}
+              onClick={() => handleKlikKartuStatusPemilik('Selesai')}
+              onKeyDown={(e) => {
+                if (isPemilik && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  handleKlikKartuStatusPemilik('Selesai');
+                }
+              }}
+              className={`bg-white p-3.5 rounded-xl shadow-sm border transition ${
+                isPemilik
+                  ? filterStatusAktif === 'Selesai'
+                    ? 'border-emerald-600 ring-2 ring-emerald-300 cursor-pointer'
+                    : 'border-slate-200 hover:border-emerald-400 cursor-pointer'
+                  : 'border-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-xs text-emerald-700 font-semibold">Selesai</p>
+                {isPemilik && (
+                  <span className="text-[10px] font-semibold text-emerald-700 underline">
+                    Lihat
+                  </span>
+                )}
+              </div>
               <p className="text-xl font-extrabold text-emerald-600 mt-1">
                 {jumlahSelesai} Unit
               </p>
               <p className="text-[10px] text-slate-400 mt-0.5">Di konter (kumulatif)</p>
             </div>
 
-            <div className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200">
-              <p className="text-xs text-purple-700 font-semibold">Diambil</p>
+            <div
+              role={isPemilik ? 'button' : undefined}
+              tabIndex={isPemilik ? 0 : undefined}
+              onClick={() => handleKlikKartuStatusPemilik('Diambil')}
+              onKeyDown={(e) => {
+                if (isPemilik && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  handleKlikKartuStatusPemilik('Diambil');
+                }
+              }}
+              className={`bg-white p-3.5 rounded-xl shadow-sm border transition ${
+                isPemilik
+                  ? filterStatusAktif === 'Diambil'
+                    ? 'border-purple-600 ring-2 ring-purple-300 cursor-pointer'
+                    : 'border-slate-200 hover:border-purple-400 cursor-pointer'
+                  : 'border-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-xs text-purple-700 font-semibold">Diambil</p>
+                {isPemilik && (
+                  <span className="text-[10px] font-semibold text-purple-700 underline">
+                    Lihat
+                  </span>
+                )}
+              </div>
               <p className="text-xl font-extrabold text-purple-600 mt-1">
                 {jumlahDiambilBulanDipilih} Unit
               </p>
@@ -2055,16 +2188,64 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200">
-              <p className="text-xs text-orange-700 font-semibold">Cancel Belum Diambil</p>
+            <div
+              role={isPemilik ? 'button' : undefined}
+              tabIndex={isPemilik ? 0 : undefined}
+              onClick={() => handleKlikKartuStatusPemilik('Cancel Belum Diambil')}
+              onKeyDown={(e) => {
+                if (isPemilik && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  handleKlikKartuStatusPemilik('Cancel Belum Diambil');
+                }
+              }}
+              className={`bg-white p-3.5 rounded-xl shadow-sm border transition ${
+                isPemilik
+                  ? filterStatusAktif === 'Cancel Belum Diambil'
+                    ? 'border-orange-500 ring-2 ring-orange-300 cursor-pointer'
+                    : 'border-slate-200 hover:border-orange-400 cursor-pointer'
+                  : 'border-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-xs text-orange-700 font-semibold">Cancel Belum Diambil</p>
+                {isPemilik && (
+                  <span className="text-[10px] font-semibold text-orange-700 underline">
+                    Lihat
+                  </span>
+                )}
+              </div>
               <p className="text-xl font-extrabold text-orange-600 mt-1">
                 {jumlahCancelBelumDiambil} Unit
               </p>
               <p className="text-[10px] text-slate-400 mt-0.5">Di konter (kumulatif)</p>
             </div>
 
-            <div className="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200">
-              <p className="text-xs text-rose-700 font-semibold">Cancel</p>
+            <div
+              role={isPemilik ? 'button' : undefined}
+              tabIndex={isPemilik ? 0 : undefined}
+              onClick={() => handleKlikKartuStatusPemilik('Cancel')}
+              onKeyDown={(e) => {
+                if (isPemilik && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  handleKlikKartuStatusPemilik('Cancel');
+                }
+              }}
+              className={`bg-white p-3.5 rounded-xl shadow-sm border transition ${
+                isPemilik
+                  ? filterStatusAktif === 'Cancel'
+                    ? 'border-rose-600 ring-2 ring-rose-300 cursor-pointer'
+                    : 'border-slate-200 hover:border-rose-400 cursor-pointer'
+                  : 'border-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-xs text-rose-700 font-semibold">Cancel</p>
+                {isPemilik && (
+                  <span className="text-[10px] font-semibold text-rose-700 underline">
+                    Lihat
+                  </span>
+                )}
+              </div>
               <p className="text-xl font-extrabold text-rose-600 mt-1">
                 {jumlahCancelBulanDipilih} Unit
               </p>
@@ -2130,7 +2311,7 @@ export default function HomePage() {
         </div>
 
         {isPemilik && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
               <p className="text-xs text-slate-500 font-medium">Total Pemasukan</p>
               <p className="text-2xl font-extrabold text-emerald-600 mt-1">
@@ -2142,6 +2323,24 @@ export default function HomePage() {
               <p className="text-xs text-slate-500 font-medium">Saldo Bersih Toko</p>
               <p className="text-2xl font-extrabold text-slate-900 mt-1">
                 {formatRupiah(saldoBersih)}
+              </p>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+              <p className="text-xs text-slate-500 font-medium">
+                HP Masuk ({formatNamaBulan(bulanPantau)})
+              </p>
+              <p className="text-2xl font-extrabold text-blue-600 mt-1">
+                {jumlahHpMasukBulanIni} Unit
+              </p>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+              <p className="text-xs text-slate-500 font-medium">
+                HP Keluar — Diambil + Cancel ({formatNamaBulan(bulanPantau)})
+              </p>
+              <p className="text-2xl font-extrabold text-purple-700 mt-1">
+                {jumlahHpKeluarBulanIni} Unit
               </p>
             </div>
           </div>
@@ -2507,47 +2706,65 @@ export default function HomePage() {
               <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
                 <div>
                   <h2 className="text-base font-bold text-slate-900">
-                    Daftar Servis HP ({daftarServisTerurut.length} Unit)
+                    {filterStatusAktif
+                      ? `Data Unit HP Status "${filterStatusAktif}" (${daftarServisTerurut.length} Unit)`
+                      : `Daftar Servis HP (${daftarServisTerurut.length} Unit)`}
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    {tampilkanSemuaTanggal
+                    {filterStatusAktif
+                      ? filterStatusAktif === 'Diambil' || filterStatusAktif === 'Cancel'
+                        ? `Filter Pemilik aktif: Menampilkan unit "${filterStatusAktif}" pada bulan ${formatNamaBulan(
+                            bulanPantau
+                          )}`
+                        : `Filter Pemilik aktif: Menampilkan seluruh unit "${filterStatusAktif}" yang masih di konter`
+                      : tampilkanSemuaTanggal
                       ? 'Menampilkan seluruh unit yang pernah masuk, dikelompokkan per tanggal masuk'
                       : 'Unit di konter selalu tampil • Status Cancel masuk pada tanggal saat di-cancel • Urutan: Konfirmasi → Proses → Selesai → Diambil → Cancel Belum Diambil → Cancel'}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                {filterStatusAktif ? (
                   <button
                     type="button"
-                    onClick={() => setTampilkanSemuaTanggal(false)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold ${
-                      !tampilkanSemuaTanggal
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-slate-100 text-slate-700'
-                    }`}
+                    onClick={() => setFilterStatusPemilik('')}
+                    className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-3 py-1.5 rounded-lg text-xs"
                   >
-                    Di Konter + Tgl Ini
+                    Tampilkan Semua Unit (Reset Filter)
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setTampilkanSemuaTanggal(true)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold ${
-                      tampilkanSemuaTanggal
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    Semua Tanggal ({daftarServis.length})
-                  </button>
-                  {!tampilkanSemuaTanggal && (
-                    <input
-                      type="date"
-                      value={tanggalFilterServis}
-                      onChange={(e) => setTanggalFilterServis(e.target.value)}
-                      className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
-                    />
-                  )}
-                </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTampilkanSemuaTanggal(false)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold ${
+                        !tampilkanSemuaTanggal
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      Di Konter + Tgl Ini
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTampilkanSemuaTanggal(true)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold ${
+                        tampilkanSemuaTanggal
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      Semua Tanggal ({daftarServis.length})
+                    </button>
+                    {!tampilkanSemuaTanggal && (
+                      <input
+                        type="date"
+                        value={tanggalFilterServis}
+                        onChange={(e) => setTanggalFilterServis(e.target.value)}
+                        className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+                      />
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 bg-slate-50 px-3 py-2 rounded-lg border border-slate-100">
@@ -2931,7 +3148,7 @@ export default function HomePage() {
                   {barisServisHarian.length === 0 && (
                     <tr>
                       <td colSpan="9" className="py-5 text-center text-slate-400">
-                        Belum ada servis berstatus &quot;Diambil&quot; pada tanggal {tanggalRekap}.
+                        Belum ada servis berstatus "Diambil" pada tanggal {tanggalRekap}.
                       </td>
                     </tr>
                   )}
