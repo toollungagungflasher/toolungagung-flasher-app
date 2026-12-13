@@ -12,12 +12,58 @@ const IDENTITAS_TOKO = {
   wa: 'WA +62 815-5370-4576',
 };
 
+const URL_SPREADSHEET_DEFAULT =
+  'https://docs.google.com/spreadsheets/d/1VLLuQylYhJcoRD3xZE0rYnIJXkh41mwDgCxhza30_co/edit?gid=0#gid=0';
+
+const NAMA_BULAN_ID = {
+  januari: '01',
+  jan: '01',
+  februari: '02',
+  feb: '02',
+  maret: '03',
+  mar: '03',
+  april: '04',
+  apr: '04',
+  mei: '05',
+  juni: '06',
+  jun: '06',
+  juli: '07',
+  jul: '07',
+  agustus: '08',
+  agu: '08',
+  ags: '08',
+  september: '09',
+  sep: '09',
+  oktober: '10',
+  okt: '10',
+  november: '11',
+  nov: '11',
+  desember: '12',
+  des: '12',
+};
+
 const formatRupiah = (angka) =>
   new Intl.NumberFormat('id-ID', {
     style: 'currency',
     currency: 'IDR',
     maximumFractionDigits: 0,
   }).format(Number(angka || 0));
+
+const formatSingkatRupiah = (angka) => {
+  const n = Number(angka || 0);
+  const abs = Math.abs(n);
+  const tanda = n < 0 ? '-' : '';
+  if (abs >= 1_000_000_000) {
+    return `${tanda}${(abs / 1_000_000_000).toFixed(1).replace('.', ',')}M`;
+  }
+  if (abs >= 1_000_000) {
+    return `${tanda}${(abs / 1_000_000).toFixed(1).replace('.', ',')}jt`;
+  }
+  if (abs >= 1_000) {
+    return `${tanda}${Math.round(abs / 1_000)}rb`;
+  }
+  return `${tanda}${Math.round(abs)}`;
+};
 
 const formatTanggal = (isoString) => {
   if (!isoString) return new Date().toLocaleString('id-ID');
@@ -244,6 +290,298 @@ const simpanMetaLokal = (kunci, servisId, dataMeta) => {
   }
 };
 
+const ekstrakSpreadsheetId = (inputUrlOrId) => {
+  const teks = String(inputUrlOrId || '').trim();
+  if (!teks) return '';
+  const matchD = teks.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  if (matchD?.[1]) return matchD[1];
+  if (/^[a-zA-Z0-9-_]{20,}$/.test(teks)) return teks;
+  return '';
+};
+
+const ekstrakDaftarGid = (teksGid, linkAwal = '') => {
+  const daftar = [];
+  const tambahGid = (val) => {
+    const bersih = String(val || '').trim();
+    if (/^\d+$/.test(bersih) && !daftar.includes(bersih)) {
+      daftar.push(bersih);
+    }
+  };
+
+  String(teksGid || '')
+    .split(/[\n,;]+/)
+    .forEach((bagian) => {
+      const m = bagian.match(/gid=(\d+)/i);
+      if (m?.[1]) {
+        tambahGid(m[1]);
+      } else {
+        tambahGid(bagian);
+      }
+    });
+
+  if (daftar.length === 0) {
+    const mAwal = String(linkAwal || '').match(/gid=(\d+)/i);
+    if (mAwal?.[1]) tambahGid(mAwal[1]);
+  }
+
+  return daftar.length > 0 ? daftar : ['0'];
+};
+
+const parseBarisCSV = (teksCsv) => {
+  const barisHasil = [];
+  let barisSaatIni = [];
+  let selSaatIni = '';
+  let dalamTandaKutip = false;
+  const teks = String(teksCsv || '').replace(/^\uFEFF/, '');
+
+  for (let i = 0; i < teks.length; i++) {
+    const ch = teks[i];
+    const nextCh = teks[i + 1];
+
+    if (ch === '"') {
+      if (dalamTandaKutip && nextCh === '"') {
+        selSaatIni += '"';
+        i++;
+      } else {
+        dalamTandaKutip = !dalamTandaKutip;
+      }
+    } else if ((ch === ',' || ch === ';') && !dalamTandaKutip) {
+      barisSaatIni.push(selSaatIni.trim());
+      selSaatIni = '';
+    } else if ((ch === '\n' || ch === '\r') && !dalamTandaKutip) {
+      if (ch === '\r' && nextCh === '\n') i++;
+      barisSaatIni.push(selSaatIni.trim());
+      if (barisSaatIni.some((s) => s !== '')) {
+        barisHasil.push(barisSaatIni);
+      }
+      barisSaatIni = [];
+      selSaatIni = '';
+    } else {
+      selSaatIni += ch;
+    }
+  }
+
+  if (selSaatIni.length > 0 || barisSaatIni.length > 0) {
+    barisSaatIni.push(selSaatIni.trim());
+    if (barisSaatIni.some((s) => s !== '')) {
+      barisHasil.push(barisSaatIni);
+    }
+  }
+
+  return barisHasil;
+};
+
+const parseAngkaSpreadsheet = (nilai) => {
+  if (typeof nilai === 'number') return Number.isFinite(nilai) ? nilai : 0;
+  let teks = String(nilai || '').trim();
+  if (!teks || teks === '-') return 0;
+
+  const isNegatif = teks.startsWith('-') || /^\(.*\)$/.test(teks);
+  teks = teks.replace(/rp/gi, '').replace(/[^0-9,.-]/g, '').trim();
+  if (!teks) return 0;
+
+  if (/^-?\d{1,3}(\.\d{3})+$/.test(teks)) {
+    teks = teks.replace(/\./g, '');
+  } else if (/^-?\d{1,3}(,\d{3})+$/.test(teks)) {
+    teks = teks.replace(/,/g, '');
+  } else if (teks.includes(',') && teks.includes('.')) {
+    if (teks.lastIndexOf(',') > teks.lastIndexOf('.')) {
+      teks = teks.replace(/\./g, '').replace(',', '.');
+    } else {
+      teks = teks.replace(/,/g, '');
+    }
+  } else if (teks.includes(',')) {
+    const bagianKoma = teks.split(',');
+    if (bagianKoma[bagianKoma.length - 1].length === 3 && bagianKoma.length > 1) {
+      teks = teks.replace(/,/g, '');
+    } else {
+      teks = teks.replace(',', '.');
+    }
+  }
+
+  const angka = Number(teks);
+  if (Number.isNaN(angka)) return 0;
+  return isNegatif && angka > 0 ? -angka : angka;
+};
+
+const deteksiBulanDariTeksTanggal = (teksTanggal, fallbackBulan = '') => {
+  const bersih = String(teksTanggal || '').trim();
+  if (!bersih) return fallbackBulan;
+
+  const rendah = bersih.toLowerCase();
+  const matchTahunBulanNama = rendah.match(
+    /\b(0?[1-9]|[12][0-9]|3[01])\s+(januari|jan|februari|feb|maret|mar|april|apr|mei|juni|jun|juli|jul|agustus|agu|ags|september|sep|oktober|okt|november|nov|desember|des)\s+(20\d{2})\b/i
+  );
+  if (matchTahunBulanNama) {
+    const kodeBln = NAMA_BULAN_ID[matchTahunBulanNama[2].toLowerCase()];
+    if (kodeBln) return `${matchTahunBulanNama[3]}-${kodeBln}`;
+  }
+
+  const matchIso = bersih.match(/\b(20\d{2})[-/](0?[1-9]|1[0-2])[-/](0?[1-9]|[12][0-9]|3[01])\b/);
+  if (matchIso) {
+    return `${matchIso[1]}-${matchIso[2].padStart(2, '0')}`;
+  }
+
+  const matchSlash = bersih.match(/\b(0?[1-9]|[12][0-9]|3[01])[/-](0?[1-9]|1[0-2])[/-](20\d{2})\b/);
+  if (matchSlash) {
+    return `${matchSlash[3]}-${matchSlash[2].padStart(2, '0')}`;
+  }
+
+  for (const [namaBln, kodeBln] of Object.entries(NAMA_BULAN_ID)) {
+    const regexBln = new RegExp(`\\b${namaBln}\\b`, 'i');
+    if (regexBln.test(rendah)) {
+      const mTahun = bersih.match(/\b(20\d{2})\b/);
+      const tahun = mTahun ? mTahun[1] : (fallbackBulan || getBulanLokal()).slice(0, 4);
+      return `${tahun}-${kodeBln}`;
+    }
+  }
+
+  return fallbackBulan;
+};
+
+const prosesCsvRekapanBulanan = (teksCsv, sumberLabel = 'Spreadsheet', fallbackBulan = '') => {
+  const rows = parseBarisCSV(teksCsv);
+  if (rows.length === 0) return [];
+
+  let idxHeader = -1;
+  let colTanggal = 1;
+  let colPerbaikan = 2;
+  let colPergantian = 3;
+  let colBiaya = 4;
+  let colModal = 5;
+  let colLabaKotor = 6;
+  let colAdmin5 = 7;
+  let colLabaBersih = 8;
+  let colTeknisi40 = 9;
+  let colToko60 = 10;
+
+  for (let i = 0; i < Math.min(rows.length, 10); i++) {
+    const joined = rows[i].join(' ').toLowerCase();
+    if (joined.includes('tanggal') && (joined.includes('biaya') || joined.includes('toko'))) {
+      idxHeader = i;
+      rows[i].forEach((kol, idx) => {
+        const k = kol.toLowerCase().trim();
+        if (k.includes('tanggal')) colTanggal = idx;
+        else if (k.includes('perbaikan')) colPerbaikan = idx;
+        else if (k.includes('pergantian')) colPergantian = idx;
+        else if (k === 'biaya') colBiaya = idx;
+        else if (k === 'modal') colModal = idx;
+        else if (k.includes('laba kotor')) colLabaKotor = idx;
+        else if (k.includes('admin')) colAdmin5 = idx;
+        else if (k.includes('laba bersih')) colLabaBersih = idx;
+        else if (k.includes('teknisi')) colTeknisi40 = idx;
+        else if (k.includes('toko')) colToko60 = idx;
+      });
+      break;
+    }
+  }
+
+  let bulanDariSumber = deteksiBulanDariTeksTanggal(sumberLabel, fallbackBulan);
+  if (!bulanDariSumber) {
+    for (let i = idxHeader + 1; i < rows.length; i++) {
+      const det = deteksiBulanDariTeksTanggal(rows[i][colTanggal], '');
+      if (det) {
+        bulanDariSumber = det;
+        break;
+      }
+    }
+  }
+
+  const petaBulan = {};
+  const mulaiBaris = idxHeader >= 0 ? idxHeader + 1 : 0;
+
+  for (let i = mulaiBaris; i < rows.length; i++) {
+    const r = rows[i];
+    const tglTeks = String(r[colTanggal] || '').trim();
+    const noTeks = String(r[0] || '').trim().toLowerCase();
+    const gabunganBaris = r.join(' ').toLowerCase();
+
+    if (
+      !tglTeks &&
+      !r[colBiaya] &&
+      !r[colModal] &&
+      !r[colToko60]
+    ) {
+      continue;
+    }
+
+    if (
+      gabunganBaris.includes('jumlah') ||
+      gabunganBaris.includes('total servisan') ||
+      gabunganBaris.includes('rekapitulasi') ||
+      noTeks.startsWith('jumlah') ||
+      noTeks.startsWith('total')
+    ) {
+      continue;
+    }
+
+    const bulanBaris = deteksiBulanDariTeksTanggal(tglTeks, bulanDariSumber);
+    if (!bulanBaris) continue;
+
+    if (!petaBulan[bulanBaris]) {
+      petaBulan[bulanBaris] = {
+        bulan: bulanBaris,
+        biaya: 0,
+        modal: 0,
+        labaKotor: 0,
+        admin5: 0,
+        labaBersih: 0,
+        teknisi40: 0,
+        toko60: 0,
+        perbaikan: 0,
+        pergantian: 0,
+        sumberList: [],
+      };
+    }
+
+    const isLibur =
+      gabunganBaris.includes('libur') ||
+      String(r[colPerbaikan] || '').trim().toLowerCase() === 'libur';
+
+    if (!isLibur) {
+      petaBulan[bulanBaris].perbaikan += parseAngkaSpreadsheet(r[colPerbaikan]);
+      petaBulan[bulanBaris].pergantian += parseAngkaSpreadsheet(r[colPergantian]);
+    }
+
+    const biayaVal = parseAngkaSpreadsheet(r[colBiaya]);
+    const modalVal = parseAngkaSpreadsheet(r[colModal]);
+    const labaKotorVal =
+      r[colLabaKotor] !== undefined && String(r[colLabaKotor]).trim() !== ''
+        ? parseAngkaSpreadsheet(r[colLabaKotor])
+        : biayaVal - modalVal;
+    const admin5Val =
+      r[colAdmin5] !== undefined && String(r[colAdmin5]).trim() !== ''
+        ? parseAngkaSpreadsheet(r[colAdmin5])
+        : labaKotorVal * 0.05;
+    const labaBersihVal =
+      r[colLabaBersih] !== undefined && String(r[colLabaBersih]).trim() !== ''
+        ? parseAngkaSpreadsheet(r[colLabaBersih])
+        : labaKotorVal - admin5Val;
+    const teknisi40Val =
+      r[colTeknisi40] !== undefined && String(r[colTeknisi40]).trim() !== ''
+        ? parseAngkaSpreadsheet(r[colTeknisi40])
+        : labaBersihVal * 0.4;
+    const toko60Val =
+      r[colToko60] !== undefined && String(r[colToko60]).trim() !== ''
+        ? parseAngkaSpreadsheet(r[colToko60])
+        : labaBersihVal * 0.6;
+
+    petaBulan[bulanBaris].biaya += biayaVal;
+    petaBulan[bulanBaris].modal += modalVal;
+    petaBulan[bulanBaris].labaKotor += labaKotorVal;
+    petaBulan[bulanBaris].admin5 += admin5Val;
+    petaBulan[bulanBaris].labaBersih += labaBersihVal;
+    petaBulan[bulanBaris].teknisi40 += teknisi40Val;
+    petaBulan[bulanBaris].toko60 += toko60Val;
+
+    if (!petaBulan[bulanBaris].sumberList.includes(sumberLabel)) {
+      petaBulan[bulanBaris].sumberList.push(sumberLabel);
+    }
+  }
+
+  return Object.values(petaBulan);
+};
+
 const getTanggalEfektifCancel = (item, petaMetaCancel = {}) => {
   const sumberCancel =
     item?.cancel_at ||
@@ -399,6 +737,14 @@ export default function HomePage() {
   const [riwayatPerangkat, setRiwayatPerangkat] = useState([]);
   const [statusLogPerangkat, setStatusLogPerangkat] = useState('');
 
+  const [urlSpreadsheet, setUrlSpreadsheet] = useState(URL_SPREADSHEET_DEFAULT);
+  const [daftarGidInput, setDaftarGidInput] = useState('0');
+  const [dataCsvBulanan, setDataCsvBulanan] = useState([]);
+  const [statusSinkronSheet, setStatusSinkronSheet] = useState('');
+  const [memuatSheet, setMemuatSheet] = useState(false);
+  const [bulanPresentasi, setBulanPresentasi] = useState('');
+  const [previewDiagramUrl, setPreviewDiagramUrl] = useState('');
+
   const [prosesModalItem, setProsesModalItem] = useState(null);
   const [biayaProsesInput, setBiayaProsesInput] = useState('');
   const [dpProsesInput, setDpProsesInput] = useState('');
@@ -469,7 +815,33 @@ export default function HomePage() {
   useEffect(() => {
     setPetaMetaCancel(bacaMetaLokal('tfl_cancel_meta'));
     setPetaBayar(bacaMetaLokal('tfl_bayar_meta'));
+    try {
+      const savedSheetCfg = JSON.parse(localStorage.getItem('tfl_sheet_cfg') || '{}');
+      if (savedSheetCfg.urlSpreadsheet) setUrlSpreadsheet(savedSheetCfg.urlSpreadsheet);
+      if (savedSheetCfg.daftarGidInput) setDaftarGidInput(savedSheetCfg.daftarGidInput);
+      if (Array.isArray(savedSheetCfg.dataCsvBulanan) && savedSheetCfg.dataCsvBulanan.length > 0) {
+        setDataCsvBulanan(savedSheetCfg.dataCsvBulanan);
+      }
+    } catch {
+      // Abaikan error storage
+    }
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(
+        'tfl_sheet_cfg',
+        JSON.stringify({
+          urlSpreadsheet,
+          daftarGidInput,
+          dataCsvBulanan,
+        })
+      );
+    } catch {
+      // Abaikan jika kapasitas penyimpanan penuh
+    }
+  }, [urlSpreadsheet, daftarGidInput, dataCsvBulanan]);
 
   useEffect(() => {
     const cekSesi = async () => {
@@ -604,6 +976,135 @@ export default function HomePage() {
   const tampilkanNotif = (teks) => {
     setPesanSukses(teks);
     setTimeout(() => setPesanSukses(''), 4000);
+  };
+
+  const gabungkanBulanEksternal = (listBulanBaru, mode = 'replace') => {
+    setDataCsvBulanan((prev) => {
+      const peta = {};
+      if (mode === 'merge') {
+        prev.forEach((b) => {
+          peta[b.bulan] = { ...b };
+        });
+      }
+
+      listBulanBaru.forEach((itemBaru) => {
+        if (!itemBaru?.bulan) return;
+        if (!peta[itemBaru.bulan] || mode === 'replace') {
+          peta[itemBaru.bulan] = { ...itemBaru };
+        } else {
+          const lama = peta[itemBaru.bulan];
+          peta[itemBaru.bulan] = {
+            bulan: itemBaru.bulan,
+            biaya: Number(lama.biaya || 0) + Number(itemBaru.biaya || 0),
+            modal: Number(lama.modal || 0) + Number(itemBaru.modal || 0),
+            labaKotor: Number(lama.labaKotor || 0) + Number(itemBaru.labaKotor || 0),
+            admin5: Number(lama.admin5 || 0) + Number(itemBaru.admin5 || 0),
+            labaBersih: Number(lama.labaBersih || 0) + Number(itemBaru.labaBersih || 0),
+            teknisi40: Number(lama.teknisi40 || 0) + Number(itemBaru.teknisi40 || 0),
+            toko60: Number(lama.toko60 || 0) + Number(itemBaru.toko60 || 0),
+            perbaikan: Number(lama.perbaikan || 0) + Number(itemBaru.perbaikan || 0),
+            pergantian: Number(lama.pergantian || 0) + Number(itemBaru.pergantian || 0),
+            sumberList: Array.from(
+              new Set([...(lama.sumberList || []), ...(itemBaru.sumberList || [])])
+            ),
+          };
+        }
+      });
+
+      return Object.values(peta).sort((a, b) => a.bulan.localeCompare(b.bulan));
+    });
+  };
+
+  const tarikDataDariGoogleSheets = async () => {
+    const sheetId = ekstrakSpreadsheetId(urlSpreadsheet);
+    if (!sheetId) {
+      setStatusSinkronSheet(
+        'Link atau ID Google Spreadsheet belum valid. Pastikan link memiliki /spreadsheets/d/...'
+      );
+      return;
+    }
+
+    const gids = ekstrakDaftarGid(daftarGidInput, urlSpreadsheet);
+    setMemuatSheet(true);
+    setStatusSinkronSheet('');
+
+    const hasilTarik = [];
+    const gagalGid = [];
+
+    for (const gid of gids) {
+      const csvUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}`;
+      try {
+        const res = await fetch(csvUrl, { cache: 'no-store' });
+        if (!res.ok) {
+          gagalGid.push(`GID ${gid} (HTTP ${res.status})`);
+          continue;
+        }
+        const teksCsv = await res.text();
+        if (
+          teksCsv.trim().toLowerCase().startsWith('<!doctype html') ||
+          teksCsv.trim().toLowerCase().startsWith('<html')
+        ) {
+          gagalGid.push(`GID ${gid} (Akses belum publik/Viewer atau diblokir)`);
+          continue;
+        }
+        const parsedBulan = prosesCsvRekapanBulanan(teksCsv, `Sheet GID ${gid}`, '');
+        if (parsedBulan.length === 0) {
+          gagalGid.push(`GID ${gid} (Data baris rekap tidak ditemukan)`);
+        } else {
+          hasilTarik.push(...parsedBulan);
+        }
+      } catch {
+        gagalGid.push(`GID ${gid} (Diblokir browser/CORS — gunakan unggah file CSV)`);
+      }
+    }
+
+    if (hasilTarik.length > 0) {
+      gabungkanBulanEksternal(hasilTarik, 'merge');
+      setStatusSinkronSheet(
+        `Berhasil memuat ${hasilTarik.length} data bulan dari Google Sheets.${
+          gagalGid.length > 0 ? ` Catatan: ${gagalGid.join('; ')}.` : ''
+        }`
+      );
+      tampilkanNotif('Data progres bulanan dari Google Sheets berhasil disinkronkan.');
+    } else {
+      setStatusSinkronSheet(
+        `Belum bisa menarik otomatis (${
+          gagalGid.join('; ') || 'akses diblokir'
+        }). Anda tetap bisa mengunggah file .CSV yang sudah disimpan di tombol sebelah kanan.`
+      );
+    }
+
+    setMemuatSheet(false);
+  };
+
+  const handleUploadFileCsv = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    setMemuatSheet(true);
+    const kumpulanBulan = [];
+
+    for (const file of files) {
+      const teks = await file.text();
+      const tebakanBulan = deteksiBulanDariTeksTanggal(file.name, '');
+      const parsed = prosesCsvRekapanBulanan(teks, file.name, tebakanBulan);
+      kumpulanBulan.push(...parsed);
+    }
+
+    if (kumpulanBulan.length > 0) {
+      gabungkanBulanEksternal(kumpulanBulan, 'merge');
+      setStatusSinkronSheet(
+        `Berhasil membaca ${kumpulanBulan.length} periode bulanan dari ${files.length} file CSV.`
+      );
+      tampilkanNotif('File CSV bulanan berhasil digabungkan ke diagram keuangan.');
+    } else {
+      setStatusSinkronSheet(
+        'Format baris pada file CSV belum terbaca. Pastikan kolom Tanggal, Biaya, Modal, Laba Kotor, 5% Admin, Laba Bersih, Teknisi 40%, dan Toko 60% sesuai.'
+      );
+    }
+
+    e.target.value = '';
+    setMemuatSheet(false);
   };
 
   const handleKlikKartuStatusPemilik = (statusTarget) => {
@@ -1730,6 +2231,223 @@ export default function HomePage() {
     b.tanggal.localeCompare(a.tanggal)
   );
 
+  // Agregasi progres bulanan dari Supabase + Google Sheets / CSV
+  const petaProgresBulanan = {};
+
+  dataCsvBulanan.forEach((itemSheet) => {
+    if (!itemSheet?.bulan) return;
+    petaProgresBulanan[itemSheet.bulan] = {
+      bulan: itemSheet.bulan,
+      biaya: Number(itemSheet.biaya || 0),
+      modal: Number(itemSheet.modal || 0),
+      labaKotor: Number(itemSheet.labaKotor || 0),
+      admin5: Number(itemSheet.admin5 || 0),
+      labaBersih: Number(itemSheet.labaBersih || 0),
+      teknisi40: Number(itemSheet.teknisi40 || 0),
+      toko60: Number(itemSheet.toko60 || 0),
+      perbaikan: Number(itemSheet.perbaikan || 0),
+      pergantian: Number(itemSheet.pergantian || 0),
+      sumberList: [...(itemSheet.sumberList || ['Google Sheet'])],
+    };
+  });
+
+  daftarServis.forEach((s) => {
+    if (normalisasiStatus(s.status) !== 'Diambil') return;
+    const bln = getBulanLokal(s.created_at);
+    if (!bln) return;
+    const infoBayar = evaluasiPembayaranNota(s, petaBayar);
+    const bh = hitungBagiHasilServis(infoBayar.biaya, s.modal, infoBayar.diskon);
+
+    if (!petaProgresBulanan[bln]) {
+      petaProgresBulanan[bln] = {
+        bulan: bln,
+        biaya: 0,
+        modal: 0,
+        labaKotor: 0,
+        admin5: 0,
+        labaBersih: 0,
+        teknisi40: 0,
+        toko60: 0,
+        perbaikan: 0,
+        pergantian: 0,
+        sumberList: ['Aplikasi (Diambil)'],
+      };
+    }
+
+    petaProgresBulanan[bln].biaya += bh.biaya;
+    petaProgresBulanan[bln].modal += bh.modal;
+    petaProgresBulanan[bln].labaKotor += bh.labaKotor;
+    petaProgresBulanan[bln].admin5 += bh.admin5;
+    petaProgresBulanan[bln].labaBersih += bh.labaBersih;
+    petaProgresBulanan[bln].teknisi40 += bh.teknisi40;
+    petaProgresBulanan[bln].toko60 += bh.toko60;
+    petaProgresBulanan[bln].perbaikan += 1;
+
+    if (!petaProgresBulanan[bln].sumberList.includes('Aplikasi (Diambil)')) {
+      petaProgresBulanan[bln].sumberList.push('Aplikasi (Diambil)');
+    }
+  });
+
+  const daftarProgresBulanan = Object.values(petaProgresBulanan).sort((a, b) =>
+    a.bulan.localeCompare(b.bulan)
+  );
+
+  const bulanAktifPresentasi =
+    bulanPresentasi && petaProgresBulanan[bulanPresentasi]
+      ? bulanPresentasi
+      : daftarProgresBulanan[daftarProgresBulanan.length - 1]?.bulan || bulanBerjalan;
+
+  const dataBulanPresentasi = petaProgresBulanan[bulanAktifPresentasi] || {
+    bulan: bulanAktifPresentasi,
+    biaya: 0,
+    modal: 0,
+    labaKotor: 0,
+    admin5: 0,
+    labaBersih: 0,
+    teknisi40: 0,
+    toko60: 0,
+    perbaikan: 0,
+    pergantian: 0,
+    sumberList: ['Belum ada data'],
+  };
+
+  const bulanSebelumPresentasi = getBulanSebelumnya(bulanAktifPresentasi);
+  const dataBulanSebelumPresentasi = petaProgresBulanan[bulanSebelumPresentasi] || null;
+  const selisihBiayaPresentasi =
+    Number(dataBulanPresentasi.biaya || 0) - Number(dataBulanSebelumPresentasi?.biaya || 0);
+  const selisihTokoPresentasi =
+    Number(dataBulanPresentasi.toko60 || 0) - Number(dataBulanSebelumPresentasi?.toko60 || 0);
+
+  const nilaiMaksimalGrafik = Math.max(
+    1,
+    ...daftarProgresBulanan.map((b) =>
+      Math.max(Number(b.biaya || 0), Number(b.labaBersih || 0), Number(b.toko60 || 0))
+    )
+  );
+
+  const buatGambarDiagramPresentasi = () => {
+    if (typeof document === 'undefined') return;
+    const itemsGrafik = daftarProgresBulanan.slice(-8);
+    const canvas = document.createElement('canvas');
+    canvas.width = 920;
+    canvas.height = 540;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(24, 24, canvas.width - 48, canvas.height - 48, 16);
+    ctx.fill();
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('PROGRES KEUANGAN BULANAN — TOOLUNGAGUNG FLASHER', 48, 62);
+
+    ctx.fillStyle = '#475569';
+    ctx.font = '13px sans-serif';
+    ctx.fillText(
+      `Periode Fokus: ${formatNamaBulan(bulanAktifPresentasi)} • Omzet: ${formatRupiah(
+        dataBulanPresentasi.biaya
+      )} • Toko 60%: ${formatRupiah(dataBulanPresentasi.toko60)}`,
+      48,
+      86
+    );
+
+    ctx.fillStyle = '#2563eb';
+    ctx.fillRect(48, 108, 14, 14);
+    ctx.fillStyle = '#1e293b';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('Omzet / Biaya', 68, 120);
+
+    ctx.fillStyle = '#059669';
+    ctx.fillRect(175, 108, 14, 14);
+    ctx.fillText('Toko 60%', 195, 120);
+
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(280, 108, 14, 14);
+    ctx.fillText('Teknisi 40%', 300, 120);
+
+    const areaX = 64;
+    const areaY = 155;
+    const areaW = canvas.width - 128;
+    const areaH = 290;
+    const maxVal = Math.max(
+      1,
+      ...itemsGrafik.map((d) =>
+        Math.max(Number(d.biaya || 0), Number(d.toko60 || 0), Number(d.teknisi40 || 0))
+      )
+    );
+
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(areaX, areaY);
+    ctx.lineTo(areaX, areaY + areaH);
+    ctx.lineTo(areaX + areaW, areaY + areaH);
+    ctx.stroke();
+
+    const jumlahBlok = Math.max(1, itemsGrafik.length);
+    const lebarKelompok = areaW / jumlahBlok;
+
+    itemsGrafik.forEach((blnItem, idx) => {
+      const xBase = areaX + idx * lebarKelompok + lebarKelompok * 0.16;
+      const lebarBar = Math.max(10, Math.min(28, (lebarKelompok * 0.68) / 3));
+
+      const tinggiBiaya = Math.max(
+        2,
+        (Math.max(0, Number(blnItem.biaya || 0)) / maxVal) * (areaH - 28)
+      );
+      const tinggiToko = Math.max(
+        2,
+        (Math.max(0, Number(blnItem.toko60 || 0)) / maxVal) * (areaH - 28)
+      );
+      const tinggiTeknisi = Math.max(
+        2,
+        (Math.max(0, Number(blnItem.teknisi40 || 0)) / maxVal) * (areaH - 28)
+      );
+
+      const yDasar = areaY + areaH;
+
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(xBase, yDasar - tinggiBiaya, lebarBar, tinggiBiaya);
+
+      ctx.fillStyle = '#059669';
+      ctx.fillRect(xBase + lebarBar + 3, yDasar - tinggiToko, lebarBar, tinggiToko);
+
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(xBase + (lebarBar + 3) * 2, yDasar - tinggiTeknisi, lebarBar, tinggiTeknisi);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(blnItem.bulan, xBase + lebarBar + 3, yDasar + 18);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(formatSingkatRupiah(blnItem.biaya), xBase + lebarBar + 3, yDasar + 33);
+      ctx.textAlign = 'left';
+    });
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '11px sans-serif';
+    ctx.fillText(
+      `Dicetak pada: ${formatHariTanggalJamRealtime(waktuSekarang)}`,
+      48,
+      canvas.height - 36
+    );
+
+    const dataUrl = canvas.toDataURL('image/png');
+    setPreviewDiagramUrl(dataUrl);
+    const link = document.createElement('a');
+    link.href = dataUrl;
+    link.download = `diagram-keuangan-${bulanAktifPresentasi || 'bulanan'}.png`;
+    link.click();
+    tampilkanNotif('Gambar diagram progres bulanan berhasil diunduh.');
+  };
+
   const servisDiambilHariIni = daftarServis.filter(
     (s) =>
       normalisasiStatus(s.status) === 'Diambil' &&
@@ -2368,6 +3086,16 @@ export default function HomePage() {
             Rekap Harian (Admin 5% & Teknisi 40%)
           </button>
           <button
+            onClick={() => setMenuAktif('diagram_keuangan')}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold ${
+              menuAktif === 'diagram_keuangan'
+                ? 'bg-indigo-600 text-white'
+                : 'bg-white text-slate-700 border border-slate-200'
+            }`}
+          >
+            Diagram & Presentasi
+          </button>
+          <button
             onClick={() => setMenuAktif('member')}
             className={`px-4 py-2 rounded-lg text-sm font-semibold ${
               menuAktif === 'member'
@@ -2400,6 +3128,361 @@ export default function HomePage() {
             </button>
           )}
         </div>
+
+        {menuAktif === 'diagram_keuangan' && (
+          <div className="space-y-5">
+            <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Diagram Progres & Presentasi Keuangan Bulanan
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Dapat dibuka oleh Admin maupun Pemilik untuk mempresentasikan progres bulanan dari Google Spreadsheet & aplikasi.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={bulanAktifPresentasi}
+                    onChange={(e) => setBulanPresentasi(e.target.value)}
+                    className="border border-slate-300 bg-white rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-800"
+                  >
+                    {daftarProgresBulanan.map((b) => (
+                      <option key={b.bulan} value={b.bulan}>
+                        Presentasi: {formatNamaBulan(b.bulan)} ({b.bulan})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={buatGambarDiagramPresentasi}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg"
+                  >
+                    Unduh Slide Diagram (.PNG)
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
+                <div className="lg:col-span-2 space-y-2.5">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Link / ID Google Spreadsheet (Satu File Banyak Sheet Bulan)
+                  </label>
+                  <input
+                    type="text"
+                    value={urlSpreadsheet}
+                    onChange={(e) => setUrlSpreadsheet(e.target.value)}
+                    placeholder="https://docs.google.com/spreadsheets/d/..."
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={daftarGidInput}
+                      onChange={(e) => setDaftarGidInput(e.target.value)}
+                      placeholder="GID sheet bulan, misal: 0, 123456789"
+                      className="flex-1 min-w-[200px] border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={memuatSheet}
+                      onClick={tarikDataDariGoogleSheets}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-50"
+                    >
+                      {memuatSheet ? 'Memuat...' : 'Sinkronkan Link Sheet'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                  <label className="block text-xs font-bold text-slate-800">
+                    Unggah Cadangan File CSV (.csv)
+                  </label>
+                  <p className="text-[11px] text-slate-500">
+                    Pilih satu atau beberapa file `.csv` hasil unduhan per sheet bulan.
+                  </p>
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    multiple
+                    onChange={handleUploadFileCsv}
+                    className="block w-full text-xs text-slate-700 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700"
+                  />
+                  {dataCsvBulanan.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDataCsvBulanan([]);
+                        setStatusSinkronSheet('Data CSV/Sheet eksternal dibersihkan.');
+                      }}
+                      className="text-[11px] font-semibold text-rose-600 hover:underline"
+                    >
+                      Hapus data CSV/Sheet tersimpan ({dataCsvBulanan.length} bulan)
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {statusSinkronSheet && (
+                <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 text-xs">
+                  {statusSinkronSheet}
+                </div>
+              )}
+            </div>
+
+            {previewDiagramUrl && (
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-slate-800">
+                    Pratinjau Gambar Diagram Presentasi ({formatNamaBulan(bulanAktifPresentasi)})
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDiagramUrl('')}
+                    className="text-xs text-slate-500 hover:text-slate-800"
+                  >
+                    Sembunyikan
+                  </button>
+                </div>
+                <img
+                  src={previewDiagramUrl}
+                  alt="Pratinjau Diagram Keuangan Bulanan"
+                  className="max-w-2xl w-full rounded-lg border border-slate-200"
+                />
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                <p className="text-xs text-slate-500 font-medium">
+                  Omzet / Biaya ({formatNamaBulan(bulanAktifPresentasi)})
+                </p>
+                <p className="text-xl font-extrabold text-blue-600 mt-1">
+                  {formatRupiah(dataBulanPresentasi.biaya)}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  {dataBulanSebelumPresentasi
+                    ? `${selisihBiayaPresentasi >= 0 ? '+' : ''}${formatRupiah(
+                        selisihBiayaPresentasi
+                      )} vs ${bulanSebelumPresentasi}`
+                    : 'Bulan awal tercatat'}
+                </p>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                <p className="text-xs text-slate-500 font-medium">
+                  Laba Bersih ({formatNamaBulan(bulanAktifPresentasi)})
+                </p>
+                <p className="text-xl font-extrabold text-slate-900 mt-1">
+                  {formatRupiah(dataBulanPresentasi.labaBersih)}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Laba Kotor: {formatRupiah(dataBulanPresentasi.labaKotor)}
+                </p>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                <p className="text-xs text-slate-500 font-medium">
+                  Bagian Toko 60% ({formatNamaBulan(bulanAktifPresentasi)})
+                </p>
+                <p className="text-xl font-extrabold text-emerald-600 mt-1">
+                  {formatRupiah(dataBulanPresentasi.toko60)}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  {dataBulanSebelumPresentasi
+                    ? `${selisihTokoPresentasi >= 0 ? '+' : ''}${formatRupiah(
+                        selisihTokoPresentasi
+                      )} vs bulan lalu`
+                    : 'Siap dipresentasikan'}
+                </p>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                <p className="text-xs text-slate-500 font-medium">
+                  Teknisi 40% & Admin 5%
+                </p>
+                <p className="text-xl font-extrabold text-amber-600 mt-1">
+                  {formatRupiah(dataBulanPresentasi.teknisi40)}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Admin 5%: {formatRupiah(dataBulanPresentasi.admin5)}
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Grafik Batang Progres Bulanan ({daftarProgresBulanan.length} Bulan Terdata)
+                </h3>
+                <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
+                  <span className="inline-flex items-center gap-1.5 text-blue-700">
+                    <span className="w-3 h-3 rounded-sm bg-blue-600 inline-block" />
+                    Biaya / Omzet
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-emerald-700">
+                    <span className="w-3 h-3 rounded-sm bg-emerald-600 inline-block" />
+                    Toko 60%
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-amber-700">
+                    <span className="w-3 h-3 rounded-sm bg-amber-500 inline-block" />
+                    Teknisi 40%
+                  </span>
+                </div>
+              </div>
+
+              {daftarProgresBulanan.length === 0 ? (
+                <div className="py-8 text-center text-sm text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                  Belum ada data progres bulanan. Sinkronkan link Google Sheets, unggah file CSV, atau selesaikan servis berstatus Diambil.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {daftarProgresBulanan.map((bln) => {
+                    const persenBiaya = Math.min(
+                      100,
+                      Math.max(2, (Math.max(0, bln.biaya) / nilaiMaksimalGrafik) * 100)
+                    );
+                    const persenToko = Math.min(
+                      100,
+                      Math.max(2, (Math.max(0, bln.toko60) / nilaiMaksimalGrafik) * 100)
+                    );
+                    const persenTeknisi = Math.min(
+                      100,
+                      Math.max(2, (Math.max(0, bln.teknisi40) / nilaiMaksimalGrafik) * 100)
+                    );
+                    const isFokus = bln.bulan === bulanAktifPresentasi;
+
+                    return (
+                      <div
+                        key={bln.bulan}
+                        onClick={() => setBulanPresentasi(bln.bulan)}
+                        className={`p-3.5 rounded-xl border cursor-pointer transition ${
+                          isFokus
+                            ? 'bg-indigo-50/50 border-indigo-300'
+                            : 'bg-slate-50/50 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                          <div>
+                            <span className="text-sm font-extrabold text-slate-900">
+                              {formatNamaBulan(bln.bulan)} ({bln.bulan})
+                            </span>
+                            <span className="ml-2 text-[11px] text-slate-500">
+                              Sumber: {(bln.sumberList || []).join(' + ')}
+                            </span>
+                          </div>
+                          <span className="text-xs font-bold text-slate-700">
+                            Omzet: {formatRupiah(bln.biaya)} • Toko: {formatRupiah(bln.toko60)}
+                          </span>
+                        </div>
+
+                        <div className="space-y-1.5 text-[11px]">
+                          <div className="flex items-center gap-2">
+                            <span className="w-20 text-slate-600 font-semibold shrink-0">
+                              Biaya/Omzet
+                            </span>
+                            <div className="flex-1 bg-slate-200/80 rounded-full h-3 overflow-hidden">
+                              <div
+                                className="bg-blue-600 h-full rounded-full"
+                                style={{ width: `${persenBiaya}%` }}
+                              />
+                            </div>
+                            <span className="w-28 text-right font-bold text-slate-800 shrink-0">
+                              {formatRupiah(bln.biaya)}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <span className="w-20 text-emerald-700 font-semibold shrink-0">
+                              Toko 60%
+                            </span>
+                            <div className="flex-1 bg-slate-200/80 rounded-full h-3 overflow-hidden">
+                              <div
+                                className="bg-emerald-600 h-full rounded-full"
+                                style={{ width: `${persenToko}%` }}
+                              />
+                            </div>
+                            <span className="w-28 text-right font-bold text-emerald-700 shrink-0">
+                              {formatRupiah(bln.toko60)}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <span className="w-20 text-amber-700 font-semibold shrink-0">
+                              Teknisi 40%
+                            </span>
+                            <div className="flex-1 bg-slate-200/80 rounded-full h-3 overflow-hidden">
+                              <div
+                                className="bg-amber-500 h-full rounded-full"
+                                style={{ width: `${persenTeknisi}%` }}
+                              />
+                            </div>
+                            <span className="w-28 text-right font-bold text-amber-700 shrink-0">
+                              {formatRupiah(bln.teknisi40)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+              <h3 className="text-sm font-bold text-slate-900 mb-3">
+                Tabel Ringkasan Progres Bulanan (Siap Presentasi)
+              </h3>
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500 uppercase">
+                    <th className="py-2 pr-3">Bulan</th>
+                    <th className="py-2 pr-3">Biaya / Omzet</th>
+                    <th className="py-2 pr-3">Modal</th>
+                    <th className="py-2 pr-3">Laba Kotor</th>
+                    <th className="py-2 pr-3">Admin 5%</th>
+                    <th className="py-2 pr-3">Laba Bersih</th>
+                    <th className="py-2 pr-3">Teknisi 40%</th>
+                    <th className="py-2">Toko 60%</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {daftarProgresBulanan.map((row) => (
+                    <tr
+                      key={row.bulan}
+                      onClick={() => setBulanPresentasi(row.bulan)}
+                      className={`cursor-pointer hover:bg-slate-50 ${
+                        row.bulan === bulanAktifPresentasi ? 'bg-indigo-50/60 font-semibold' : ''
+                      }`}
+                    >
+                      <td className="py-2.5 pr-3 font-bold text-slate-900 whitespace-nowrap">
+                        {formatNamaBulan(row.bulan)} ({row.bulan})
+                      </td>
+                      <td className="py-2.5 pr-3 font-semibold text-blue-700">
+                        {formatRupiah(row.biaya)}
+                      </td>
+                      <td className="py-2.5 pr-3 text-slate-700">{formatRupiah(row.modal)}</td>
+                      <td className="py-2.5 pr-3 font-semibold text-slate-800">
+                        {formatRupiah(row.labaKotor)}
+                      </td>
+                      <td className="py-2.5 pr-3 text-amber-700">{formatRupiah(row.admin5)}</td>
+                      <td className="py-2.5 pr-3 font-semibold text-slate-900">
+                        {formatRupiah(row.labaBersih)}
+                      </td>
+                      <td className="py-2.5 pr-3 font-semibold text-amber-700">
+                        {formatRupiah(row.teknisi40)}
+                      </td>
+                      <td className="py-2.5 font-bold text-emerald-700">
+                        {formatRupiah(row.toko60)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {menuAktif === 'perangkat_login' && isPemilik && (
           <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
