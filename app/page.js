@@ -7,8 +7,8 @@ const IDENTITAS_TOKO = {
   nama: 'TOOLUNGAGUNG FLASHER',
   subjudul1: 'Professional Smartphone Service',
   subjudul2: 'iPhone & Android',
-  alamat: 'Jl. Raya Nrance, Ds. Nrance, Kec. Pakel, Kab. Tulungagung',
-  patokan: '(Utara Pasar Nrance -+50m)',
+  alamat:
+    'Jl. Raya Nrance, Ds. Nrance, Kec. Pakel, Kab. Tulungagung (Utara Pasar Ngrance -+ 50m)',
   wa: 'WA +62 815-5370-4576',
 };
 
@@ -1059,16 +1059,15 @@ export default function HomePage() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    ctx.font = '11px sans-serif';
+    ctx.font = '12px sans-serif';
     const barisAlamat = bungkusTeksCanvas(ctx, IDENTITAS_TOKO.alamat, canvas.width - 56);
     const lebarKeluhan = bayarInfo.isLunas ? canvas.width - 220 : canvas.width - 64;
     const barisKeluhan = bungkusTeksCanvas(ctx, item.keluhan || '-', lebarKeluhan);
     const tinggiBlokKeluhan = Math.max(54, barisKeluhan.length * 20 + 24);
 
-    const tinggiHeader = 114 + barisAlamat.length * 15;
     const tinggi =
-      tinggiHeader +
-      24 +
+      152 +
+      barisAlamat.length * 16 +
       barisInfo.length * 28 +
       tinggiBlokKeluhan +
       (catatanCancel ? 60 : 0) +
@@ -1081,52 +1080,34 @@ export default function HomePage() {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, canvas.width, tinggiHeader);
+    ctx.fillRect(0, 0, canvas.width, 134 + barisAlamat.length * 16);
 
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.font = 'bold 20px sans-serif';
-    ctx.fillText(IDENTITAS_TOKO.nama, canvas.width / 2, 30);
+    ctx.fillText(IDENTITAS_TOKO.nama, canvas.width / 2, 32);
 
     ctx.fillStyle = '#e2e8f0';
-    ctx.font = '600 12px sans-serif';
-    ctx.fillText(IDENTITAS_TOKO.subjudul1, canvas.width / 2, 50);
+    ctx.font = '600 13px sans-serif';
+    ctx.fillText(IDENTITAS_TOKO.subjudul1, canvas.width / 2, 54);
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = 'bold 12px sans-serif';
-    ctx.fillText(IDENTITAS_TOKO.subjudul2, canvas.width / 2, 68);
+    ctx.fillText(IDENTITAS_TOKO.subjudul2, canvas.width / 2, 74);
 
-    let yHeader = 88;
+    let yHeader = 96;
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '11px sans-serif';
     barisAlamat.forEach((baris) => {
       ctx.fillText(baris, canvas.width / 2, yHeader);
-      yHeader += 15;
+      yHeader += 16;
     });
 
-    // Patokan & Nomor WA ditempatkan bersebelahan pas di bawah alamat
-    const fontPatokan = '11px sans-serif';
-    const fontWa = 'bold 11px sans-serif';
-    const spasiAntar = 12;
-
-    ctx.font = fontPatokan;
-    const lebarPatokan = ctx.measureText(IDENTITAS_TOKO.patokan).width;
-    ctx.font = fontWa;
-    const lebarWa = ctx.measureText(IDENTITAS_TOKO.wa).width;
-
-    const lebarGabungan = lebarPatokan + spasiAntar + lebarWa;
-    const xMulaiGabungan = Math.max(20, (canvas.width - lebarGabungan) / 2);
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = fontPatokan;
-    ctx.fillText(IDENTITAS_TOKO.patokan, xMulaiGabungan, yHeader + 2);
-
     ctx.fillStyle = '#34d399';
-    ctx.font = fontWa;
-    ctx.fillText(IDENTITAS_TOKO.wa, xMulaiGabungan + lebarPatokan + spasiAntar, yHeader + 2);
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(IDENTITAS_TOKO.wa, canvas.width / 2, yHeader + 2);
 
-    let y = tinggiHeader + 24;
+    let y = yHeader + 28;
     ctx.textAlign = 'left';
 
     barisInfo.forEach(([label, nilai]) => {
@@ -3313,10 +3294,9 @@ export default function HomePage() {
                 <p className="text-[10px] leading-relaxed text-slate-600 pt-0.5">
                   {IDENTITAS_TOKO.alamat}
                 </p>
-                <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 text-[10px] pt-0.5">
-                  <span className="text-slate-600">{IDENTITAS_TOKO.patokan}</span>
-                  <span className="font-bold text-slate-800">{IDENTITAS_TOKO.wa}</span>
-                </div>
+                <p className="text-[11px] font-bold text-slate-800">
+                  {IDENTITAS_TOKO.wa}
+                </p>
                 <p className="text-[10px] text-slate-500 pt-0.5">
                   Tanggal: {formatTanggal(notaDipilih.created_at)}
                 </p>
